@@ -1,13 +1,13 @@
-// Sauvegarde : réglages, jeux récupérés, éléments masqués.
+// Sauvegarde : réglages, jeux suivis, jeux récupérés, éléments masqués.
 // À la lecture, rien n'est cru sur parole : seuls les champs connus, du bon type, sont repris.
 import { DEFAULT_SETTINGS, LEVELS, INTERVALS } from './config.js';
 
 const APP = 'FreeKeep<3';
 export const MAX_FILE = 5 * 1024 * 1024;
 
-export function makeBackup(settings, { states = {}, dealStates = {} } = {}, now = Date.now()) {
+export function makeBackup(settings, { states = {}, dealStates = {}, follows = {} } = {}, now = Date.now()) {
   const { onboarded, ...rest } = settings;
-  return { app: APP, format: 1, date: new Date(now).toISOString(), settings: rest, states, dealStates };
+  return { app: APP, format: 1, date: new Date(now).toISOString(), settings: rest, states, dealStates, follows };
 }
 
 const isObject = (v) => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -49,6 +49,11 @@ const readState = (s) => compact({
   }) : undefined,
 });
 
+const readFollow = (key, f) => (/^(steam|eshop):\d{1,20}$/.test(key) && isObject(f) && text(f.title) ? {
+  key, title: f.title, image: link(f.image) ?? null, platform: ['pc', 'switch1', 'switch2'].includes(f.platform) ? f.platform : 'pc',
+  target: num(f.target) >= 0 ? f.target : null, keys: f.keys === true, addedAt: num(f.addedAt) || 0, alerted: num(f.alerted) ?? null,
+} : null);
+
 /** Lit un fichier de sauvegarde, ou lève une erreur claire. */
 export function readBackup(content) {
   if (content.length > MAX_FILE) throw new Error('fichier trop gros');
@@ -66,7 +71,12 @@ export function readBackup(content) {
   for (const [k, s] of Object.entries(isObject(data.dealStates) ? data.dealStates : {})) {
     if (safeKey(k) && s?.hidden === true) dealStates[k] = { hidden: true, at: num(s.at) || 0 };
   }
-  return { settings: readSettings(data.settings), states, dealStates };
+  const follows = {};
+  for (const [k, f] of Object.entries(isObject(data.follows) ? data.follows : {})) {
+    const ok = readFollow(k, f);
+    if (ok) follows[k] = ok;
+  }
+  return { settings: readSettings(data.settings), states, dealStates, follows };
 }
 
 /** Fusionne sans rien perdre : un jeu récupéré d'un côté le reste. */

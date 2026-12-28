@@ -2,15 +2,16 @@
 
 # FreeKeep<3
 
-**Jeux gratuits à garder à vie et vrais bons plans, triés pour toi.**
+**Le bon prix d'un jeu en une recherche, et une alerte quand c'est le moment.**
 Extension pour Chrome, Edge, Opera GX et Brave (Manifest V3). Aucun compte à créer.
 
-| Section | Ce que tu y trouves |
+| | Ce que tu y trouves |
 |---|---|
-| 🎁 **Gratuits** | Jeux PC offerts à garder : Epic, Steam, GOG, Ubisoft, EA, Battle.net, Microsoft Store, Amazon Prime, et les giveaways (Alienware Arena, Fanatical, Humble, IndieGala, itch.io…) |
-| 💻 **Promos PC** | Les jeux que les joueurs achètent en ce moment, récents et bien notés, au meilleur prix sur 30+ stores, avec le prix sur les sites de clés |
-| 📚 **Bundles** | Les meilleurs packs : Humble, Fanatical, Green Man Gaming, Digiphile, bundles Steam et GOG, indés sans DRM (itch.io, IndieGala) |
-| 🎮 **Switch** | Grosses promos eShop, jeux en boîte (Amazon, Fnac, Leclerc…) et clés, Switch 1 et Switch 2 |
+| 🔎 **Recherche** | Tape un jeu : meilleur store officiel, meilleure clé (code promo compris), plus bas prix connu, et un verdict : achète ou attends |
+| ⭐ **Mes jeux** | Les jeux que tu suis, ceux à acheter maintenant en tête, et ta liste de souhaits Steam en promo |
+| 🏷️ **Pages Steam** | Le même résumé directement sur la page du jeu, au-dessus du bouton d'achat |
+| 🎁 **Gratuits** | Jeux PC offerts à garder : Epic, Steam, GOG, Ubisoft, Amazon Prime, giveaways… |
+| 🔥 **Promos** | PC, Switch et bundles, triés selon tes goûts, avec trois filtres : store, prix maximum, ordre |
 
 ## Installation
 
@@ -21,7 +22,20 @@ Extension pour Chrome, Edge, Opera GX et Brave (Manifest V3). Aucun compte à cr
 
 - **Mise à jour** : le popup te prévient quand une nouvelle version est sur GitHub. Remplace le dossier `extension/`, puis clique sur ↻ sur la carte FreeKeep<3. Ton historique est conservé.
 - **Accès aux sites** : seuls Epic et Steam sont demandés à l'installation. Les autres sont demandés pendant le tutoriel, selon tes choix. Si tu refuses, la source est simplement ignorée.
-- **Sauvegarde** : Réglages → Sources & données → Exporter / Importer (réglages, jeux récupérés, éléments masqués). L'import ajoute sans rien effacer.
+- **Sauvegarde** : Réglages → Sources & données → Exporter / Importer (réglages, jeux suivis, jeux récupérés, éléments masqués). L'import ajoute sans rien effacer.
+
+## 🔎 Recherche et fiche prix
+
+Ouvre le popup et tape un nom (flèches et Entrée marchent aussi). Ouvert depuis la page Steam d'un jeu, il montre directement sa fiche.
+
+- **Verdict** : jugé sur les stores officiels, par rapport au plus bas connu. *C'est le moment* (à 5 % près du plus bas), *Bon prix* (à 25 % près), *Attends encore*, *Plein tarif*. Un record vieux de plus de 18 mois ne bloque pas une remise de 50 %.
+- **Offres** : Steam (prix exact), une trentaine de stores officiels et de sites de clés en euros via [NEXARDA](https://www.nexarda.com), Epic et GOG via [CheapShark](https://www.cheapshark.com), annonces Dealabs en cours, et les bundles du moment qui contiennent le jeu.
+- **Clés** : édition standard, Europe ou monde. Une clé beaucoup moins chère que toutes les autres est marquée « à vérifier » et n'est jamais présentée comme la meilleure. Marché gris : moins cher, sans garantie de l'éditeur.
+- **Switch** : prix eShop et date de fin, clés et annonces Dealabs. Pas de plus bas historique.
+
+## ⭐ Suivre un jeu
+
+« Suivre ce jeu », puis : **au bon moment** (presque au plus bas connu), ou **à un prix choisi**. Tu peux compter les sites de clés ou non. Le prix Steam est relu à chaque vérification, les autres stores toutes les 6 h. Une seule alerte par baisse. 100 jeux au maximum.
 
 ## 🎁 Gratuits
 
@@ -32,14 +46,14 @@ Extension pour Chrome, Edge, Opera GX et Brave (Manifest V3). Aucun compte à cr
 
 ## 💻 Promos PC
 
-Chaque section montre d'abord ses **meilleures annonces** (30 en PC au niveau « Équilibré »). Le reste attend derrière **Voir tout**, avec la raison : 🕰️ vieux jeu, 👎 mal noté, ❔ peu demandé, 💤 petite remise.
+Les **bonnes annonces** d'abord ; les vieux jeux, les avis moyens et les petites remises s'ajoutent d'un clic en bas du fil.
+
+- **Tes goûts** : l'ordre tient compte des tags Steam qui reviennent dans tes jeux (possédés, suivis, souhaités). Rien n'est masqué à cause d'eux.
 
 - **Ce qui compte** : les ventes (meilleures ventes Steam, votes Dealabs), la note Steam, l'âge du jeu, puis la remise et le plus bas historique.
 - **La remise suit l'âge** : un jeu sorti cette année n'est jamais à -60 %, donc -27 % suffit la première année, -33 % la deuxième, -48 % jusqu'à 4 ans.
 - **Une seule carte par jeu** : la moins chère devant, les autres offres en « Aussi : ». Le store officiel reste devant une clé.
 - **Ce qui est gardé** : un **gros jeu** (29 $ ou plus, Metacritic 75+ ou Steam 80 %+) dès -60 %, une **💎 pépite** (Steam 90 %+, 3 000 avis) dès -70 %. Les seuils sont réglables.
-
-Badges : ⚠️ erreur de prix · 📉 chute soudaine (-30 % depuis la vérification précédente) · 🏆 plus bas historique · 🔥 hot Dealabs · 🔑 prix sur les sites de clés.
 
 | Source | Apport |
 |---|---|
@@ -69,18 +83,9 @@ Coche « 🔑 Sites de clés » et c'est tout. Le badge **🔑 Clé** n'apparaî
 
 ## Personnalisation
 
-Le **tutoriel** se lance à l'installation (relançable depuis les réglages). Une question à la fois, une flèche te guide, et rien n'est coché d'avance :
+Le **tutoriel** se lance à l'installation (relançable depuis les réglages). Une question à la fois, une flèche te guide, et rien n'est coché d'avance : plateformes, stores, Amazon Prime, sites de clés, bibliothèques, alertes et accès aux sites.
 
-1. **Plateformes** : PC, Switch, Switch 2.
-2. **Stores PC**, **bundles** et **Amazon Prime**.
-3. **Ce que tu veux voir** : gratuits, promos PC et Switch, jeux en boîte, sites de clés, bundles. Puis l'accès aux sites.
-4. **Niveau d'exigence** : 🔥 que les affaires de fou, ⚖️ équilibré ou 🌊 large.
-5. **Tes bibliothèques** Steam et GOG.
-6. **Ce que tu ne veux pas voir** : genres (horreur, sport, hentai…) et licences à bannir (LEGO, Mortal Kombat…), avec le nombre d'annonces que chaque filtre retirerait.
-7. **Alertes** : notifications, fréquence, clic automatique.
-8. **Récapitulatif**.
-
-Le popup n'affiche que tes sections, avec des filtres par launcher (Steam, Epic, GOG…) et par type (Top, Souhaits, Clés). Ce que tes filtres masquent reste consultable, avec la raison.
+Le reste se règle quand tu veux dans les **réglages** : bundles, genres à masquer (horreur, sport…), licences à bannir (LEGO, Mortal Kombat…), niveau d'exigence, fréquence, encart Steam.
 
 <details>
 <summary><b>Bibliothèques Steam et GOG</b> : via ta session, sans mot de passe</summary>
@@ -105,7 +110,7 @@ Le popup n'affiche que tes sections, avec des filtres par launcher (Steam, Epic,
 
 ## Alertes et vérifications
 
-- **Notifications** : nouveau jeu gratuit, rappel à moins de 24 h de la fin, et **affaires exceptionnelles** (erreur de prix, chute soudaine, plus bas historique à -75 %, deal hot à -60 %, jeu Nintendo à -40 %).
+- **Notifications** : jeu suivi au bon prix, nouveau jeu gratuit, rappel à moins de 24 h de la fin, liste de souhaits à -50 %, et si tu l'actives, les **grosses affaires du moment** (erreur de prix, chute soudaine, plus bas historique à -75 %, deal hot à -60 %, jeu Nintendo à -40 %).
 - **Fréquence** : toutes les 15 min par défaut, de 5 min à 24 h, en arrière-plan tant que le navigateur est ouvert. Une vérification se lance aussi au démarrage et à l'ouverture du popup si la dernière date de plus de 30 min.
 - **État des sources** (Réglages → Sources & données) : ✔ nombre de résultats ou ✘ erreur pour chaque source, et un bouton « Vérifier maintenant ».
 - **Source en panne** : elle est rappelée de moins en moins souvent (10 min, 20, 40… puis toutes les 6 h), et ses derniers prix restent affichés 24 h au plus.
@@ -113,7 +118,8 @@ Le popup n'affiche que tes sections, avec des filtres par launcher (Steam, Epic,
 ## Limites connues
 
 - **Prix en dollars** : CheapShark (Epic, Ubisoft, revendeurs) et GamerPower ne donnent que des dollars. La remise est appliquée au prix Steam en euros quand il est connu, sinon le prix est converti au taux BCE, précédé de « ≈ ».
-- **Clés PC** : environ 1 jeu sur 4 n'est pas dans le catalogue NEXARDA (Red Dead Redemption 2, Hollow Knight…). Les prix « clé » arrivent progressivement après l'installation, et le 🏆 plus bas d'une clé n'apparaît qu'après un mois de suivi.
+- **Plus bas historique** : il vient de CheapShark, en dollars, ramené au prix en euros (« ≈ »). Il couvre les stores officiels, pas les clés, et peut dater d'une courte erreur de prix.
+- **Clés PC** : quelques petits jeux manquent au catalogue NEXARDA. Dans le fil, les prix « clé » arrivent progressivement après l'installation, et le 🏆 plus bas d'une clé n'apparaît qu'après un mois de suivi.
 - **Sans source publique** : G2A, Battle.net et le Microsoft Store ne sont vus que via Dealabs. Amazon Prime n'a pas d'API : il peut manquer des jeux, surtout sur Luna.
 - **Dealabs** : un deal peut avoir expiré même s'il est encore listé. Une annonce au titre ambigu n'est pas reconnue comme un jeu que tu possèdes.
 - **Bundles** : le prix de Digiphile et de certains Fanatical n'est pas connu ; seul le contenu est comparé.
@@ -124,7 +130,7 @@ Le popup n'affiche que tes sections, avec des filtres par launcher (Steam, Epic,
 ## Développement
 
 ```bash
-npm test            # 116 tests unitaires (Node 24), aussi lancés par GitHub à chaque envoi
+npm test            # 125 tests unitaires (Node 24), aussi lancés par GitHub à chaque envoi
 npm run test:edge   # tutoriel, réglages et popup dans un vrai Edge (Windows), profil jetable
 ```
 
@@ -136,21 +142,26 @@ Une partie des tests rejoue des réponses relevées sur les vrais sites (novembr
 ```
 extension/
 ├── background.js          service worker : vérifications, notifications, badge, messages
-├── popup/  options/       popup et réglages
+├── popup/                 popup.js (recherche, mes jeux), sheet.js (fiche), feed.js (promos), free.js (gratuits)
+├── options/               réglages
 ├── onboarding/            tutoriel : steps.js (questions), flow.js (ordre), guide.js (flèche)
 ├── ui/                    composants partagés (tutoriel + réglages)
-├── content/claim.js       récupération assistée, détection « possédé »
+├── content/               claim.js (récupération assistée), steam-panel.js (encart sur les pages Steam)
 ├── icons/                 logo.svg (source) et icônes PNG
 └── src/
     ├── config.js          stores, adresses des sources, réglages par défaut
+    ├── compare.js         fiche prix : offres, plus bas connu, verdict, alerte
+    ├── shelf.js           jeux suivis et fiches gardées
+    ├── lanes.js           files d'attente : une requête à la fois par site fragile
     ├── refresh-deals.js   lecture des sources, avec cache pour ménager les sites
     ├── merge.js           fusion des jeux gratuits
     ├── deals.js           fusion des bons plans, chutes de prix, score, « exceptionnel »
     ├── selection.js       ce qui est montré d'abord (envie, note, âge, prix)
     ├── titles.js          comparaison des titres (doublons)
-    ├── prefs.js, genres.js, keywords.js, levels.js, recommend.js   personnalisation
+    ├── prefs.js, genres.js, keywords.js, levels.js, taste.js       personnalisation
     ├── health.js, access.js, claim.js, backup.js, update.js, store.js, util.js
     └── sources/
+        ├── lookup                                                  recherche et fiche d'un jeu
         ├── epic, steam, gamerpower, lootscraper                    gratuits
         ├── wanted, cheapshark, steamstore, gog, ea, rates          promos PC, prix en euros
         ├── nexarda, pckeys                                         sites de clés PC
@@ -159,8 +170,8 @@ extension/
         ├── dealabs, dealabspages                                   Dealabs
         └── steamlibrary, steamapps, steamsearch, goglibrary        bibliothèques, genres
 tests/
-├── unit.test.js           93 tests
-├── background.test.js     23 tests : service worker dans un navigateur simulé
+├── unit.test.js           101 tests
+├── background.test.js     24 tests : service worker dans un navigateur simulé
 ├── fixtures.js            réponses calquées sur les vraies API
 └── e2e/edge.mjs           essai complet dans un vrai Edge
 ```

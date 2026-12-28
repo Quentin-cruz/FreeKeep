@@ -3,17 +3,15 @@
 // (G2A, Kinguin, Eneba, Gamivo, K4G, Instant Gaming, HRK, Driffle, Loaded…), en euros, code promo compris.
 // Leurs conditions : garder leurs liens de redirection tels quels.
 import { ENDPOINTS } from '../config.js';
-import { fetchJson } from '../util.js';
+import { lanes } from '../lanes.js';
 
 const DAY = 24 * 3600 * 1000;
 const NX_LIMITS = {
-  perRun: 16,            // appels par vérification, soit ~1 par minute (NEXARDA bloque les IP trop pressées)
-  pause: 700,            // ms entre deux appels
+  perRun: 12,            // appels par vérification (NEXARDA bloque les IP trop pressées)
   priceTtl: 6 * 3600e3,  // un prix de clé est relu au plus toutes les 6 h
   foundTtl: 30 * DAY,    // numéro NEXARDA d'un jeu Steam
   missTtl: 3 * DAY,      // jeu absent du catalogue : on réessaie dans 3 jours
 };
-const pause = (ms) => new Promise((r) => setTimeout(r, ms));
 
 // Vendeurs « marketplace » qui vendent surtout des objets physiques ou d'occasion : pas des clés de jeux.
 const NOT_KEYSHOP = /^(amazon|ebay|aliexpress|temu|cex|back market|facebook marketplace|gumtree|newegg|onbuy|musicmagpie|itemku)$/i;
@@ -67,9 +65,7 @@ export async function lookupNexarda(appids, cache, now = Date.now(), limits = NX
   const call = async (url) => {
     if (left <= 0) return undefined;
     left -= 1;
-    const data = await fetchJson(url);
-    await pause(limits.pause);
-    return data;
+    return lanes.nexarda.json(url);
   };
   for (const appid of wanted) {
     if (left <= 0) break;

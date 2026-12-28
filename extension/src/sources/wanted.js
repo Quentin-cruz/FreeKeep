@@ -2,6 +2,7 @@
 // On part de ce que les joueurs achètent, pas de la remise : sinon les jeux de 2011 à -95 % passent devant.
 import { ENDPOINTS } from '../config.js';
 import { fetchJson } from '../util.js';
+import { lanes } from '../lanes.js';
 import { fetchSteamItems } from './steamstore.js';
 import { CHEAPSHARK_STORES, platformOf, dealLink, steamHeaderImages } from './cheapshark.js';
 
@@ -117,9 +118,8 @@ export async function fetchWanted(settings, { cheapshark = true } = {}) {
     try {
       for (let i = 0; i < wanted.length; i += LOOKUP) {
         const params = new URLSearchParams({ onSale: '1', pageSize: '60', steamAppID: wanted.slice(i, i + LOOKUP).join(',') });
-        const res = await fetchJson(`${ENDPOINTS.cheapsharkDeals}?${params}`);
+        const res = await lanes.cheapshark.json(`${ENDPOINTS.cheapsharkDeals}?${params}`);
         if (Array.isArray(res)) offers.push(...res);
-        await pause(700);
       }
     } catch (e) {
       console.warn('[FreeKeep] prix des jeux voulus :', e); // le prix Steam suffit
@@ -129,8 +129,7 @@ export async function fetchWanted(settings, { cheapshark = true } = {}) {
   try {
     const known = out.filter((d) => d.gameID).slice(0, LOWS);
     for (let i = 0; i < known.length; i += LOOKUP) {
-      applyLows(out, await fetchJson(`${ENDPOINTS.cheapsharkGames}?ids=${known.slice(i, i + LOOKUP).map((d) => d.gameID).join(',')}`));
-      await pause(700);
+      applyLows(out, await lanes.cheapshark.json(`${ENDPOINTS.cheapsharkGames}?ids=${known.slice(i, i + LOOKUP).map((d) => d.gameID).join(',')}`));
     }
   } catch (e) {
     console.warn('[FreeKeep] plus bas historiques :', e);

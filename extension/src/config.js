@@ -54,14 +54,14 @@ export const SWITCH_PLATFORMS = {
 };
 
 // Niveaux d'exigence (seuils des bons plans)
-//  - limits : cartes montrées d'abord (le reste derrière « Voir tout ») ; bar : note Steam, nombre d'avis, votes Dealabs, jeux récents par bundle
+//  - bar : note Steam, nombre d'avis, votes Dealabs, jeux récents par bundle
 export const LEVELS = {
-  strict:   { label: 'Que les affaires de fou', emoji: '🔥', desc: 'Une trentaine d’annonces au plus, énormes remises.', pcMinDiscount: 75, gemMinDiscount: 80, gemMinRating: 95, switchMinDiscount: 60, pcMaxAge: 4,
-    limits: { pc: 15, bundle: 5, switch: 10 }, bar: { rating: 85, reviews: 3000, votes: 300, bigVotes: 500, bundle: 3 } },
+  strict:   { label: 'Que les affaires de fou', emoji: '🔥', desc: 'Peu d’annonces, énormes remises sur des jeux de moins de 4 ans.', pcMinDiscount: 75, gemMinDiscount: 80, gemMinRating: 95, switchMinDiscount: 60, pcMaxAge: 4,
+    bar: { rating: 85, reviews: 3000, votes: 300, bigVotes: 500, bundle: 3 } },
   balanced: { label: 'Équilibré', emoji: '⚖️', desc: 'Les meilleures remises sur des jeux récents ou très demandés.', pcMinDiscount: 60, gemMinDiscount: 70, gemMinRating: 90, switchMinDiscount: 40, pcMaxAge: 6,
-    limits: { pc: 30, bundle: 10, switch: 20 }, bar: { rating: 78, reviews: 1000, votes: 150, bigVotes: 300, bundle: 2 } },
-  wide:     { label: 'Large', emoji: '🌊', desc: 'Deux fois plus de choix, remises plus modestes.', pcMinDiscount: 40, gemMinDiscount: 50, gemMinRating: 85, switchMinDiscount: 30, pcMaxAge: 10,
-    limits: { pc: 60, bundle: 20, switch: 40 }, bar: { rating: 70, reviews: 400, votes: 60, bigVotes: 150, bundle: 1 } },
+    bar: { rating: 78, reviews: 1000, votes: 150, bigVotes: 300, bundle: 2 } },
+  wide:     { label: 'Large', emoji: '🌊', desc: 'Plus de choix : jeux jusqu’à 10 ans, remises plus modestes.', pcMinDiscount: 40, gemMinDiscount: 50, gemMinRating: 85, switchMinDiscount: 30, pcMaxAge: 10,
+    bar: { rating: 70, reviews: 400, votes: 60, bigVotes: 150, bundle: 1 } },
 };
 
 // Sites d'où viennent les giveaways ponctuels (repérés dans le texte GamerPower).
@@ -138,6 +138,7 @@ export const ENDPOINTS = {
   igPc: 'https://www.instant-gaming.com/fr/pc/steam/',
   nexardaFind: 'https://www.nexarda.com/api/v3/find',
   nexardaPrices: 'https://www.nexarda.com/api/v3/prices',
+  nexardaSearch: 'https://www.nexarda.com/api/v3/search',
   steamCommunity: 'https://steamcommunity.com',
   steamWishlist: 'https://api.steampowered.com/IWishlistService/GetWishlist/v1/',
   steamStoreSearch: 'https://store.steampowered.com/api/storesearch/',
@@ -172,7 +173,7 @@ export const DEFAULT_SETTINGS = {
   gemMinDiscount: 70,
   gemMinRating: 90,
   switchMinDiscount: 40,
-  pcMaxAge: 6,            // au-delà, un jeu passe derrière « Voir tout » (ans)
+  pcMaxAge: 6,            // au-delà, un jeu passe dans les annonces moins intéressantes (ans)
 
   // Ce que je ne veux pas voir
   excludedGenres: ['adult'],
@@ -195,11 +196,14 @@ export const DEFAULT_SETTINGS = {
   intervalHours: 0.25,
   notifyNew: true,
   notifyLastDay: true,
-  notifyDeals: true,
+  notifyFollows: true,    // jeux suivis : prix cible atteint, ou bon moment
+  notifyDeals: false,     // affaires repérées dans le fil : plus bruyant, donc à la demande
   notifyWishlist: true,
 
   // Récupération : agit sur ton compte, donc jamais sans un « oui » explicite
   autoClick: false,
+
+  steamPanel: true,       // prix et plus bas historique affichés sur les pages Steam
 
   checkUpdates: true,     // prévenir d'une nouvelle version sur GitHub
 };

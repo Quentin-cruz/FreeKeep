@@ -1,7 +1,7 @@
 // CheapShark (cheapshark.com) : promos sur 30+ stores PC officiels (Steam, GOG, Humble, Fanatical, GMG…).
 // API gratuite, sans clé. Prix en dollars US (prix de référence). Les liens doivent passer par CheapShark.
 import { ENDPOINTS } from '../config.js';
-import { fetchJson } from '../util.js';
+import { lanes } from '../lanes.js';
 import { cheapSharkTier } from '../levels.js';
 
 export const CHEAPSHARK_STORES = {
@@ -19,7 +19,6 @@ export const platformOf = (d) => STORE_PLATFORM[d.storeID] || (d.steamAppID ? 's
 // (GOG et EA ont leur propre source, en euros.)
 const LAUNCHER_STORES = { epic: 25, ubisoft: 13 };
 const LAUNCHER_PAGES = 2;
-const pause = () => new Promise((r) => setTimeout(r, 250)); // ménage l'API
 
 export const dealLink = (dealID) =>
   `${ENDPOINTS.cheapsharkRedirect}?dealID=${/%[0-9a-f]{2}/i.test(dealID) ? dealID : encodeURIComponent(dealID)}`;
@@ -34,16 +33,15 @@ export function steamHeaderImages(appid) {
 
 export async function fetchCheapShark(settings, wishlist = []) {
   const base = { onSale: '1', pageSize: '60', sortBy: 'Deal Rating' };
-  const aaa = await fetchJson(`${ENDPOINTS.cheapsharkDeals}?${new URLSearchParams({ ...base, AAA: '1', steamRating: '70' })}`);
-  const gems = await fetchJson(`${ENDPOINTS.cheapsharkDeals}?${new URLSearchParams({ ...base, steamRating: String(settings.gemMinRating) })}`);
+  const aaa = await lanes.cheapshark.json(`${ENDPOINTS.cheapsharkDeals}?${new URLSearchParams({ ...base, AAA: '1', steamRating: '70' })}`);
+  const gems = await lanes.cheapshark.json(`${ENDPOINTS.cheapsharkDeals}?${new URLSearchParams({ ...base, steamRating: String(settings.gemMinRating) })}`);
   if (!Array.isArray(aaa) && !Array.isArray(gems)) throw new Error('réponse CheapShark inattendue');
   const perStore = [];
   for (const [platform, storeID] of Object.entries(LAUNCHER_STORES)) {
     if (!settings.stores?.[platform]) continue;
     try {
       for (let pageNumber = 0; pageNumber < LAUNCHER_PAGES; pageNumber++) {
-        await pause();
-        const res = await fetchJson(`${ENDPOINTS.cheapsharkDeals}?${new URLSearchParams({ ...base, storeID: String(storeID), pageNumber: String(pageNumber) })}`);
+        const res = await lanes.cheapshark.json(`${ENDPOINTS.cheapsharkDeals}?${new URLSearchParams({ ...base, storeID: String(storeID), pageNumber: String(pageNumber) })}`);
         if (Array.isArray(res)) perStore.push(...res);
       }
     } catch (e) {
@@ -55,7 +53,7 @@ export async function fetchCheapShark(settings, wishlist = []) {
   if (wishlist.length) {
     try {
       const ids = wishlist.slice(0, 50).join(',');
-      const res = await fetchJson(`${ENDPOINTS.cheapsharkDeals}?${new URLSearchParams({ onSale: '1', pageSize: '60', steamAppID: ids })}`);
+      const res = await lanes.cheapshark.json(`${ENDPOINTS.cheapsharkDeals}?${new URLSearchParams({ onSale: '1', pageSize: '60', steamAppID: ids })}`);
       if (Array.isArray(res)) wished = res;
     } catch (e) {
       console.warn('[FreeKeep] CheapShark liste de souhaits :', e);
@@ -70,9 +68,8 @@ export async function fetchCheapShark(settings, wishlist = []) {
   // Plus bas prix historique (25 jeux max par requête)
   for (let i = 0; i < Math.min(deals.length, 75); i += 25) {
     try {
-      if (i) await pause();
       const ids = deals.slice(i, i + 25).map((d) => d.gameID).join(',');
-      applyHistoricLows(deals, await fetchJson(`${ENDPOINTS.cheapsharkGames}?ids=${ids}`));
+      applyHistoricLows(deals, await lanes.cheapshark.json(`${ENDPOINTS.cheapsharkGames}?ids=${ids}`));
     } catch (e) {
       console.warn('[FreeKeep] CheapShark historique :', e);
     }
@@ -83,7 +80,7 @@ export async function fetchCheapShark(settings, wishlist = []) {
 // Liste des jeux AAA les mieux notés (en promo ou non) : sert de liste de surveillance pour les sites de clés.
 export async function fetchPopularAppIds() {
   const params = new URLSearchParams({ AAA: '1', sortBy: 'Reviews', pageSize: '60', steamRating: '80' });
-  const list = await fetchJson(`${ENDPOINTS.cheapsharkDeals}?${params}`);
+  const list = await lanes.cheapshark.json(`${ENDPOINTS.cheapsharkDeals}?${params}`);
   return [...new Set((Array.isArray(list) ? list : []).map((d) => d.steamAppID).filter(Boolean))];
 }
 

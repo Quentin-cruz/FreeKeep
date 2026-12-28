@@ -75,7 +75,6 @@ body {
 .foot-arrow { width: 52px; margin-right: 10px; opacity: 0; transition: opacity .25s; }
 .ready .foot-arrow { opacity: 1; }
 .ready .foot-arrow svg { animation: poke 1s ease-in-out infinite; }
-.tcard.reco::before { content: "▼"; position: absolute; top: -26px; left: calc(50% - 10px); color: var(--accent); font-size: 20px; line-height: 1; animation: drop 1s ease-in-out infinite; }
 
 /* Dernière page : l'icône dans la barre du navigateur */
 .to-toolbar { position: fixed; top: 10px; right: 70px; z-index: 6; display: none; align-items: center; gap: 10px; color: var(--accent); font-weight: 700; pointer-events: none; }

@@ -1,13 +1,12 @@
 // Sélection : ce qui mérite d'être montré d'abord, et dans quel ordre.
 // Un jeu compte par l'envie qu'il donne (ventes du moment, votes), sa qualité, son âge, puis son prix.
-// Rien n'est supprimé, à part les DLC : le reste attend derrière « Voir tout ».
+// Rien n'est supprimé, à part les DLC : le reste attend en bas du fil.
 import { LEVELS } from './config.js';
+import { affinity } from './taste.js';
 
 const YEAR = 365.25 * 24 * 3600 * 1000;
 const clamp = (x, lo = 0, hi = 1) => Math.min(hi, Math.max(lo, x));
 
-/** Nombre de cartes montrées d'abord, par section. */
-const limitsFor = (settings) => (LEVELS[settings.level] || LEVELS.balanced).limits;
 const barFor = (settings) => (LEVELS[settings.level] || LEVELS.balanced).bar;
 
 export const ageOf = (released, now = Date.now()) => (released ? Math.max(0, (now - released) / YEAR) : null);
@@ -115,7 +114,7 @@ const infoOf = (d, appInfo) => {
 
 /**
  * Juge une annonce. `good` : montrée d'abord ; `why` : pourquoi elle ne l'est pas ; `score` : ordre.
- * @param ctx { appInfo, ranks, owned, settings (réglages effectifs), now }
+ * @param ctx { appInfo, ranks, owned, settings (réglages effectifs), taste, now }
  */
 export function judge(d, { appInfo = {}, ranks = {}, owned = null, settings, now = Date.now() }) {
   const rank = ranks[d.steamAppID] ?? null;
@@ -127,6 +126,14 @@ export function judge(d, { appInfo = {}, ranks = {}, owned = null, settings, now
   return res;
 }
 
+const TASTE_POINTS = 30; // tes goûts pèsent presque autant que le prix
+function tasteOf(d, info, { taste, appInfo = {} }) {
+  if (!taste) return null;
+  if (d.section !== 'bundle') return affinity(info?.tags, taste);
+  const all = (d.bundle?.appids || []).map((id) => affinity(appInfo[id]?.tags, taste)).filter((x) => x != null);
+  return all.length >= 2 ? Math.round((all.reduce((a, b) => a + b, 0) / all.length) * 100) / 100 : null;
+}
+
 /** Applique la sélection : DLC écartés, prix de départ, jugement, meilleurs d'abord. */
 export function selectDeals(deals, ctx) {
   const out = [];
@@ -136,17 +143,13 @@ export function selectDeals(deals, ctx) {
     fillReference(d, info);
     if (info?.header && !d.images?.includes(info.header)) d.images = [info.header, ...(d.images || [])];
     const { good, why, age, rank, recent, score } = judge(d, ctx);
-    Object.assign(d, { good, why, score: Math.round(score * 10) / 10 });
+    const like = tasteOf(d, info, ctx);
+    Object.assign(d, { good, why, score: Math.round((score + TASTE_POINTS * (like || 0)) * 10) / 10 });
+    if (like != null) d.affinity = like;
     if (age != null) d.age = Math.round(age * 10) / 10;
     if (rank) d.topRank = rank;
     if (recent != null && d.bundle) d.bundle = { ...d.bundle, recent };
     out.push(d);
   }
   return out.sort((a, b) => Number(b.good) - Number(a.good) || b.score - a.score);
-}
-
-/** Cartes montrées d'abord dans une section : les meilleures, plus tous les souhaits et erreurs de prix. */
-export function firstOnes(list, section, settings) {
-  const max = limitsFor(settings)[section] ?? Infinity;
-  return list.filter((d) => d.good).filter((d, i) => i < max || d.flags?.wishlist || d.flags?.priceError);
 }

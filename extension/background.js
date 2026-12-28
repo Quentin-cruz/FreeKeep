@@ -1,21 +1,24 @@
 // FreeKeep — service worker (Manifest V3)
 // Vérifie périodiquement les jeux gratuits et les bons plans, applique la personnalisation,
 // gère notifications, badge et réclamation assistée.
-import { STORES, ALARM_NAME, DEAL_SOURCES, LEVELS } from './src/config.js';
+import { STORES, ALARM_NAME, DEAL_SOURCES } from './src/config.js';
 import { fetchEpic } from './src/sources/epic.js';
 import { fetchSteam } from './src/sources/steam.js';
 import { fetchGamerPower } from './src/sources/gamerpower.js';
 import { fetchSteamLibrary, fetchSteamProfile, fetchSteamSession } from './src/sources/steamlibrary.js';
 import { fetchGogLibrary } from './src/sources/goglibrary.js';
 import { enrichAppInfo } from './src/sources/steamapps.js';
-import { selectDeals, firstOnes } from './src/selection.js';
+import { selectDeals } from './src/selection.js';
+import { searchGames } from './src/sources/lookup.js';
+import { getShelf, sheetOf, dress, follow, unfollow, shelfList, checkFollows, importFollows } from './src/shelf.js';
+import { checkTarget } from './src/compare.js';
+import { buildTaste } from './src/taste.js';
 import { resolveSteamIds } from './src/sources/steamsearch.js';
 import { fetchSteamItems } from './src/sources/steamstore.js';
 import { worthInEur, DEFAULT_USD_EUR } from './src/sources/rates.js';
 import { mergeGames } from './src/merge.js';
-import { refreshDeals, fetchDealSources, assembleDeals } from './src/refresh-deals.js';
+import { refreshDeals } from './src/refresh-deals.js';
 import { fetchLootScraper } from './src/sources/lootscraper.js';
-import { tasteFrom, genresToHide, rankFranchises, filterHits, recommendedLevel, COMFORT } from './src/recommend.js';
 import { isExceptional } from './src/deals.js';
 import { effective, wants, hiddenReason, makeOwnedIndex, sameGameStrict, extractGameName, steamOnly, showsGame } from './src/prefs.js';
 import {
@@ -75,7 +78,7 @@ chrome.alarms.onAlarm.addListener((alarm) => {
 });
 
 // Réglages qui ne demandent qu'un nouveau tri (pas de nouveau téléchargement)
-const CHEAP_SETTINGS = ['notifyNew', 'notifyLastDay', 'notifyDeals', 'notifyWishlist', 'autoClick', 'intervalHours', 'onboarded', 'checkUpdates'];
+const CHEAP_SETTINGS = ['notifyNew', 'notifyLastDay', 'notifyDeals', 'notifyWishlist', 'notifyFollows', 'steamPanel', 'autoClick', 'intervalHours', 'onboarded', 'checkUpdates'];
 // Réglages qui changent ce qu'on demande aux API
 const REFETCH_SETTINGS = ['pc', 'switch', 'stores', 'keyshops', 'bundles', 'pcDeals', 'switchDeals'];
 const LIBRARY_SETTINGS = ['steamProfile', 'steamOwnedSync', 'useWishlist'];
@@ -142,6 +145,8 @@ let next = null;    // vérification à lancer juste après
 function start(reason, force) {
   current = { settings: null, force };
   running = keepAlive(doRefresh(reason, force)).finally(() => { running = null; });
+  // Ensuite seulement, les jeux suivis : ils profitent des annonces qui viennent d'être lues.
+  running.then((r) => (r?.first ? refresh('alarm') : null)).catch(() => {}).then(watchFollows); // après la toute première : les prix des clés
   return running;
 }
 
@@ -204,6 +209,7 @@ async function doRefresh(reason, force) {
   const enabled = w.free ? w.stores : [];
   const now = Date.now();
   const denied = await deniedSources();
+  const first = !data.meta.dealsInitialized && w.pcDeals;
 
   // ---- 1. Jeux gratuits ----
   const jobs = {
@@ -245,6 +251,13 @@ async function doRefresh(reason, force) {
       : { ok: true, count: data.cache[name]?.items?.length ?? 0, at: data.cache[name]?.at || null };
   }
 
+  // Première fois : les jeux gratuits s'affichent sans attendre les promos, bien plus longues à lire.
+  if (!data.games.length && enabled.length) {
+    const early = mergeGames(SOURCES.filter((n) => data.cache[n]).map((n) => data.cache[n].items.filter((i) => enabled.includes(i.store) && (!i.prime || w.prime))), now);
+    for (const g of early) g.hiddenBy = hiddenReason({ title: g.title, steamAppID: g.appid }, settings, { isGame: true });
+    await locked(() => saveData({ games: early }));
+  }
+
   // ---- 2. Bibliothèque + liste de souhaits Steam ----
   const libChanged = await syncSteamLibrary(settings, data, now, force.includes('steamlib'));
   if (libChanged) force = [...new Set([...force, 'cheapshark', 'wishlist'])];
@@ -273,7 +286,7 @@ async function doRefresh(reason, force) {
   let wishNames = [];
   let ranks = {};
   try {
-    ({ deals, freebies, errors: dealErrors, status: dealStatus, rate, wishNames, ranks } = await refreshDeals(settings, data.dealCache, data.dealHistory, now, force, { wishlist, denied }));
+    ({ deals, freebies, errors: dealErrors, status: dealStatus, rate, wishNames, ranks } = await refreshDeals(settings, data.dealCache, data.dealHistory, now, force, { wishlist, denied, quick: first }));
   } catch (e) {
     dealErrors = { bons_plans: String(e?.message || e) };
     console.warn('[FreeKeep] bons plans :', e);
@@ -328,7 +341,11 @@ async function doRefresh(reason, force) {
       || (d.section === 'pc' && d.platform === 'other' && !settings.stores?.other && d.channel !== 'keyshop' ? 'platform' : null);
     return out;
   });
-  deals = selectDeals(deals, { appInfo: data.appInfo, ranks, owned, settings, now });
+  data.taste = await syncTaste(data, now).catch((e) => {
+    console.warn('[FreeKeep] goûts :', e);
+    return data.taste;
+  });
+  deals = selectDeals(deals, { appInfo: data.appInfo, ranks, owned, settings, taste: data.taste, now });
   for (const d of deals) d.exceptional = isExceptional(d);
 
   const sessionIds = await steamSessionIds(games, data.states, settings);
@@ -357,7 +374,7 @@ async function doRefresh(reason, force) {
     });
   });
   await updateBadge();
-  return { ok: true, errors, dealErrors };
+  return { ok: true, errors, dealErrors, first };
 }
 
 // Nouvelle version sur GitHub (une lecture par jour, sauf extension installée depuis un store).
@@ -400,8 +417,25 @@ async function finishRefresh({ quiet, data, games, deals, settings, now, reason,
   await saveData({
     games, states: data.states, meta: data.meta, cache: data.cache, seen: data.seen,
     deals, dealCache: data.dealCache, dealHistory: data.dealHistory, dealStates: data.dealStates, seenDeals: data.seenDeals,
-    steamLib: data.steamLib, gogLib: data.gogLib, appInfo: data.appInfo, nameIds: data.nameIds, steamNames: data.steamNames,
+    steamLib: data.steamLib, gogLib: data.gogLib, appInfo: data.appInfo, nameIds: data.nameIds, steamNames: data.steamNames, taste: data.taste,
   });
+}
+
+// Goûts : relus une fois par semaine, à partir de tes jeux Steam, suivis et souhaités.
+const TASTE_EVERY = 7 * DAY;
+const TASTE_SAMPLE = 300;
+async function syncTaste(data, now) {
+  const { follows } = await getShelf();
+  const owned = data.steamLib?.appids || [];
+  const step = Math.max(1, Math.floor(owned.length / TASTE_SAMPLE));
+  const followed = Object.keys(follows).filter((k) => k.startsWith('steam:')).map((k) => k.slice(6));
+  const ids = [...new Set([...followed, ...(data.steamLib?.wishlist || []).slice(0, 100), ...owned.filter((_, i) => i % step === 0).slice(0, TASTE_SAMPLE)].map(String))];
+  const size = owned.length + followed.length;
+  if (data.taste && now - data.taste.at < TASTE_EVERY && Math.abs(size - data.taste.size) < 5) return data.taste;
+  if (ids.length < 10) return null;
+  const mine = Object.values(await fetchSteamItems(ids, { reviews: false, tags: 8 })).filter((i) => i.game);
+  const built = buildTaste(mine, Object.values(data.appInfo));
+  return built && { ...built, size, at: now };
 }
 
 // Bibliothèque GOG via la session gog.com du navigateur (aucun identifiant stocké).
@@ -659,6 +693,55 @@ async function openPopupOn(section) {
   }
 }
 
+// ---------- Jeux suivis ----------
+
+const contextOf = (settings, data) => ({ deals: data.deals, owned: makeOwnedIndex(data.steamLib, data.gogLib), settings });
+const rateOf = (data) => data.dealCache.rate?.usdEur || DEFAULT_USD_EUR;
+
+let watching = null;
+function watchFollows() {
+  watching ||= keepAlive((async () => {
+    const [settings, data] = await Promise.all([getSettings(), getData()]);
+    const alerts = await checkFollows(contextOf(settings, data), { rate: rateOf(data) });
+    if (settings.notifyFollows !== false) alerts.forEach(notifyPrice);
+  })()).catch((e) => console.warn('[FreeKeep] jeux suivis :', e)).finally(() => { watching = null; });
+  return watching;
+}
+
+function notifyPrice({ follow: f, offer, sheet }) {
+  const record = sheet.verdict.low && offer.price <= sheet.verdict.low.price + 0.01;
+  chrome.notifications.create(`price|${f.key}`, {
+    type: 'basic',
+    iconUrl: ICON,
+    title: `${f.target != null ? '🎯 Prix atteint' : '✅ C’est le moment'} : ${f.title}`,
+    message: `${offer.approx ? '≈ ' : ''}${formatPrice(offer.price)} chez ${offer.store}${offer.kind === 'key' ? ' (site de clés)' : ''}${sheet.normal > offer.price ? ` au lieu de ${formatPrice(sheet.normal)}` : ''}`,
+    contextMessage: record ? 'Au plus bas connu' : 'FreeKeep<3',
+    priority: 2,
+  });
+}
+
+async function openOffer(key) {
+  const [settings, data, shelf] = await Promise.all([getSettings(), getData(), getShelf()]);
+  const f = shelfList(shelf, contextOf(settings, data)).find((x) => x.key === key);
+  if (f?.offer?.url) chrome.tabs.create({ url: f.offer.url });
+}
+
+/** Fiche complète d'un jeu, avec le suivi éventuel. */
+async function gameSheet(key, force) {
+  const [settings, data] = await Promise.all([getSettings(), getData()]);
+  const sheet = await sheetOf(key, { ...(force ? { maxAge: 0 } : {}), rate: rateOf(data) });
+  const { follows } = await getShelf();
+  return { sheet: dress(sheet, contextOf(settings, data)), follow: follows[key] || null };
+}
+
+async function followGame({ key, target, keys }) {
+  const { sheet } = await gameSheet(key);
+  // Prix déjà atteint au moment où tu suis le jeu : tu le vois à l'écran, pas besoin de t'alerter.
+  const { alerted } = checkTarget({ target: target ?? null, keys: !!keys, alerted: null }, sheet);
+  await follow({ key, title: sheet.title, image: sheet.image, platform: sheet.platform, target, keys, alerted });
+  return gameSheet(key);
+}
+
 const splitId = (id) => {
   const i = id.indexOf('|');
   return i < 0 ? [id, null] : [id.slice(0, i), id.slice(i + 1)];
@@ -669,14 +752,15 @@ chrome.notifications.onClicked.addListener(async (id) => {
   const [kind, key] = splitId(id);
   if (key && (kind === 'game' || kind === 'lastday')) return openClaim(key);
   if (kind === 'deal') return openDeal(key);
+  if (kind === 'price') return openOffer(key);
   if (kind === 'dealsummary') return openPopupOn(key.split('|')[0]);
   return openPopupOn('free');
 });
 
 chrome.notifications.onButtonClicked.addListener(async (id, index) => {
   chrome.notifications.clear(id);
-  const [, key] = splitId(id);
-  if (!key) return;
+  const [kind, key] = splitId(id);
+  if (!key || kind === 'price') return;
   if (index === 0) await openClaim(key);
   else await setFlag(key, 'claimed', true);
 });
@@ -819,9 +903,20 @@ function libSummary(lib = {}) {
   };
 }
 
+// Liste de souhaits Steam : ce qui est en promo, sans les jeux déjà suivis ou possédés.
+function wishDeals(settings, data, shelf, owned) {
+  if (!settings.useWishlist) return [];
+  return (data.dealCache.wishlist?.items || [])
+    .filter((d) => !shelf.follows[`steam:${d.steamAppID}`] && !owned.hasApp(d.steamAppID) && (!d.end || d.end > Date.now()))
+    .sort((a, b) => b.discount - a.discount)
+    .map((d) => ({ key: `steam:${d.steamAppID}`, title: d.title, image: data.appInfo[d.steamAppID]?.header || d.images?.[0] || null, price: d.price, normal: d.normalPrice, discount: d.discount, end: d.end }));
+}
+
 async function publicState() {
-  const [settings, data] = await Promise.all([getSettings(), getData()]);
+  const [settings, data, shelf] = await Promise.all([getSettings(), getData(), getShelf()]);
+  const context = contextOf(settings, data);
   return {
+    follows: shelfList(shelf, context), wishes: wishDeals(settings, data, shelf, context.owned),
     settings, games: data.games, states: data.states, meta: data.meta, refreshing: !!(running || next), tutorialStarted: !!(await getDraft()), missing: await missingOrigins(settings),
     deals: data.deals, dealStates: data.dealStates, steamLib: libSummary(data.steamLib),
     gogLib: { username: data.gogLib?.username || '', count: data.gogLib?.count || 0, at: data.gogLib?.at || null, error: data.gogLib?.error || null },
@@ -849,79 +944,9 @@ async function testSteamSession() {
   }
 }
 
-// ---------- Tutoriel : estimation et recommandations ----------
-
-// Lit les sources qui manquent pour ces réglages (sans les enregistrer), une seule lecture à la fois.
-async function prefetch(draft) {
-  while (running || next) await (next?.promise || running).catch(() => {});
-  current = { settings: null, force: [] };
-  running = keepAlive((async () => {
-    const data = await getData();
-    await fetchDealSources(draft, data.dealCache, Date.now(), [], { wishlist: data.steamLib?.wishlist || [], denied: await deniedSources() });
-    // Tags Steam des annonces trouvées : sans eux, le nombre de jeux par genre serait faux.
-    const { deals } = assembleDeals({ ...draft, level: 'wide' }, data.dealCache, {}, Date.now());
-    await enrichAppInfo(appidsOf(deals), data.appInfo).catch((e) => console.warn('[FreeKeep] genres Steam :', e));
-    await locked(() => saveData({ dealCache: data.dealCache, appInfo: data.appInfo }));
-  })()).finally(() => { running = null; });
-  await running;
-}
-
-async function estimate(rawDraft, fetchMissing) {
-  const draft = { ...rawDraft };
-  if (fetchMissing) await prefetch(effective(draft)).catch((e) => console.warn('[FreeKeep] estimation :', e));
-  const data = await getData();
-  const owned = makeOwnedIndex(data.steamLib, data.gogLib);
-  const now = Date.now();
-  const listFor = (level, filtered = true) => {
-    const s = effective({ ...draft, level });
-    const { deals, ranks } = assembleDeals(s, data.dealCache, structuredClone(data.dealHistory), now);
-    return selectDeals(deals, { appInfo: data.appInfo, ranks, owned, settings: s, now })
-      .filter((d) => !filtered || !hiddenReason(d, s, { appInfo: data.appInfo, owned }));
-  };
-  // Ce qui sera montré d'abord, section par section
-  const shown = (l) => {
-    const list = listFor(l);
-    return ['pc', 'bundle', 'switch'].reduce((n, sec) => n + firstOnes(list.filter((d) => d.section === sec), sec, { level: l }).length, 0);
-  };
-  const counts = Object.fromEntries(Object.keys(LEVELS).map((l) => [l, shown(l)]));
-  const level = LEVELS[draft.level] ? draft.level : 'balanced';
-  const hits = filterHits(listFor(level, false), data.games, data.appInfo);
-  return { counts, level, current: counts[level], recommended: recommendedLevel(counts), many: counts[level] > COMFORT, hits };
-}
-
 // Jeux Steam cités par les annonces, contenu des bundles compris
 function appidsOf(deals) {
   return deals.flatMap((d) => [d.steamAppID, ...(d.bundle?.appids || [])]).filter(Boolean);
-}
-
-let tasteCache = null;
-async function steamTaste() {
-  if (tasteCache) return tasteCache;
-  const data = await getData();
-  let ids = data.steamLib?.appids || [];
-  if (!ids.length) {
-    try {
-      ids = (await fetchSteamSession()).appids;
-    } catch {
-      return null;
-    }
-  }
-  if (!ids.length) return null;
-  // 400 fiches suffisent pour connaître les goûts (réparties sur toute la bibliothèque)
-  const step = Math.max(1, Math.floor(ids.length / 400));
-  const sample = ids.filter((_, i) => i % step === 0).slice(0, 400);
-  const items = Object.values(await fetchSteamItems(sample, { reviews: false, tags: 8 })).filter((i) => i.game);
-  tasteCache = tasteFrom(items);
-  return tasteCache;
-}
-
-async function recommend(draft, hits) {
-  const taste = draft.pc && draft.stores?.steam && draft.steamOwnedSync ? await steamTaste().catch(() => null) : null;
-  return {
-    total: taste?.total || 0,
-    genres: genresToHide(taste, hits?.genres, draft.excludedGenres || []),
-    franchises: rankFranchises(taste, hits?.keywords),
-  };
 }
 
 async function handleMessage(msg, sender) {
@@ -940,6 +965,23 @@ async function handleMessage(msg, sender) {
       await chrome.action.openPopup?.({ windowId: tab.windowId }).catch(() => {});
       return { ok: true };
     }
+    case 'search':
+      return { q: msg.q, results: await searchGames(msg.q, await getSettings()) };
+    case 'game':
+      return gameSheet(msg.key, !!msg.force);
+    case 'follow':
+      return followGame(msg);
+    case 'unfollow':
+      await unfollow(msg.key);
+      return gameSheet(msg.key);
+    case 'panel': {
+      // Encart sur les pages Steam : rien si l'utilisateur l'a coupé
+      const settings = await getSettings();
+      return settings.steamPanel === false ? { off: true } : gameSheet(msg.key);
+    }
+    case 'openGame':
+      await openPopupOn(`game:${msg.key}`);
+      return { ok: true };
     case 'setClaimed':
       await setFlag(msg.key, 'claimed', !!msg.claimed);
       return publicState();
@@ -965,10 +1007,6 @@ async function handleMessage(msg, sender) {
       else chrome.notifications.create(`test|${Date.now()}`, { type: 'basic', iconUrl: ICON, title: 'FreeKeep<3', message: 'Les notifications fonctionnent.' });
       return { ok: true };
     }
-    case 'estimate':
-      return estimate(msg.settings, !!msg.fetch);
-    case 'recommend':
-      return recommend(msg.settings, msg.hits);
     case 'testSteamProfile':
       return testSteamProfile(msg.input, msg.useSession !== false);
     case 'testSteamSession':
@@ -982,12 +1020,13 @@ async function handleMessage(msg, sender) {
       }
     case 'resetData':
       // Une vérification en cours réenregistrerait les anciennes données : on la laisse finir d'abord.
-      while (running || next) await (next?.promise || running).catch(() => {});
+      while (running || next || watching) await (next?.promise || running || watching).catch(() => {});
       await locked(() => chrome.storage.local.clear());
       await refresh('reset');
       return publicState();
     case 'importStates':
       await updateData(({ states, dealStates }) => ({ states: mergeStates(states, msg.states || {}), dealStates: { ...msg.dealStates, ...dealStates } }));
+      await importFollows(msg.follows || {});
       await updateBadge();
       return { ok: true };
     case 'claim:hello':

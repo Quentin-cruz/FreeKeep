@@ -1,6 +1,6 @@
 // Accès au stockage de l'extension.
 //  - chrome.storage.sync  : réglages (suivent ton compte Chrome)
-//  - chrome.storage.local : jeux, états (récupéré / masqué), cache des sources
+//  - chrome.storage.local : jeux, états (récupéré / masqué), cache des sources, jeux suivis et fiches prix (shelf.js)
 //  - chrome.storage.session : onglets ouverts via « Récupérer »
 import { DEFAULT_SETTINGS } from './config.js';
 
@@ -74,7 +74,7 @@ export const clearDraft = () => chrome.storage.local.remove('onboardDraft');
 export async function getData() {
   const d = await chrome.storage.local.get([
     'games', 'states', 'meta', 'cache', 'seen',
-    'deals', 'dealCache', 'dealHistory', 'dealStates', 'seenDeals', 'steamLib', 'gogLib', 'appInfo', 'nameIds', 'steamNames',
+    'deals', 'dealCache', 'dealHistory', 'dealStates', 'seenDeals', 'steamLib', 'gogLib', 'appInfo', 'nameIds', 'steamNames', 'taste',
   ]);
   return {
     games: d.games || [],
@@ -92,6 +92,7 @@ export async function getData() {
     appInfo: d.appInfo || {},
     nameIds: d.nameIds || {},
     steamNames: d.steamNames || {},
+    taste: d.taste || null,
   };
 }
 

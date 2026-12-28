@@ -22,8 +22,8 @@ import { pausedError, noteFailure, noteSuccess, checkDrop, isStale } from './hea
 const MIN = 60 * 1000;
 const DAY = 24 * 60 * MIN;
 const GAPS = {
-  cheapshark: 14 * MIN, // CheapShark bannit temporairement les clients trop pressés
-  wanted: 55 * MIN,     // meilleures ventes Steam : change peu dans l'heure
+  cheapshark: 2 * 60 * MIN, // API gratuite à ménager, et tes recherches passent avant
+  wanted: 2 * 60 * MIN,     // meilleures ventes Steam : change peu
   eshop: 14 * MIN,
   dealabs: 4 * MIN,     // les erreurs de prix partent en quelques minutes
   dealabsPages: 25 * MIN,
@@ -35,7 +35,7 @@ const GAPS = {
   switchkeys: 2 * 60 * MIN,
   wishlist: 28 * MIN,
   rate: 12 * 60 * MIN,
-  pckeys: 14 * MIN,     // recherche ciblée NEXARDA : 16 appels par passage
+  pckeys: 14 * MIN,     // recherche ciblée NEXARDA : 12 appels par passage
 };
 const LIST_GAP = 55 * MIN; // meilleures ventes Eneba / Instant Gaming + recherche Steam
 
@@ -68,7 +68,7 @@ const enabledSources = (settings, w) => {
 };
 
 /** Lit les sources (au plus large) et remplit `cache`. Renvoie les erreurs par source. */
-export async function fetchDealSources(rawSettings, cache, now = Date.now(), force = [], { wishlist = [], denied = new Set() } = {}) {
+export async function fetchDealSources(rawSettings, cache, now = Date.now(), force = [], { wishlist = [], denied = new Set(), quick = false } = {}) {
   const w = wants(rawSettings);
   const on = enabledSources(rawSettings, w);
   const settings = { ...rawSettings, pcDeals: w.pcDeals, switchDeals: w.switchDeals };
@@ -163,6 +163,7 @@ export async function fetchDealSources(rawSettings, cache, now = Date.now(), for
     return { items: ok.flatMap((r) => r.value) };
   });
 
+  if (quick) return errors; // première fois : les promos d'abord, les prix des clés au passage suivant
   // Après les autres sources Steam, pour ne pas saturer la recherche du store
   // Deux volets : meilleures ventes d'Eneba / Instant Gaming, et recherche ciblée (NEXARDA)
   // des promos officielles affichées, quelques jeux par vérification.

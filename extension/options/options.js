@@ -3,6 +3,7 @@ import { LEVELS, ALARM_NAME, INTERVALS, DEAL_SOURCES } from '../src/config.js';
 import { getSettings, saveSettings, getData } from '../src/store.js';
 import { originsFor, missingOrigins, requestAccess, siteName } from '../src/access.js';
 import { makeBackup, readBackup, MAX_FILE } from '../src/backup.js';
+import { getShelf } from '../src/shelf.js';
 import { wants } from '../src/prefs.js';
 import { formatAgo } from '../src/util.js';
 import { h, toggleCard, switchRow, selectRow, storeGrid, primeBox, genreChips, tagInput, levelCards, bundleBox, steamProfileField, steamSessionField, gogSessionField } from '../ui/components.js';
@@ -91,7 +92,7 @@ const PANELS = {
     const sections = [];
     if (settings.pc) {
       sections.push(switchRow({ title: '🎁 Jeux PC gratuits à garder', checked: settings.freeGames, onChange: set('freeGames', true) }));
-      if (settings.freeGames && settings.stores.epic) sections.push(switchRow({ title: '🗓️ Jeux Epic de la semaine prochaine', desc: 'Onglet « Bientôt »', checked: settings.showUpcoming, onChange: set('showUpcoming') }));
+      if (settings.freeGames && settings.stores.epic) sections.push(switchRow({ title: '🗓️ Jeux Epic de la semaine prochaine', desc: 'Sous les jeux gratuits du moment', checked: settings.showUpcoming, onChange: set('showUpcoming') }));
       sections.push(switchRow({ title: '💻 Promos PC', checked: settings.pcDeals, onChange: set('pcDeals', true) }));
     }
     if (settings.switch) {
@@ -107,15 +108,15 @@ const PANELS = {
         selectRow({ title: 'Remise mini sur les jeux PC', desc: 'Plus basse pour un jeu sorti il y a moins de 4 ans (27 % au lieu de 60 % la première année)', value: settings.pcMinDiscount, options: [40, 50, 60, 70, 75, 80, 90].map((v) => [v, `-${v} %`]), onChange: (v) => { settings.pcMinDiscount = Number(v); settings.level = 'custom'; save({ rerender: true }); } }),
         selectRow({ title: 'Pépites : note Steam mini', desc: '3 000 avis minimum', value: settings.gemMinRating, options: [80, 85, 90, 95].map((v) => [v, `${v} %`]), onChange: (v) => { settings.gemMinRating = Number(v); settings.level = 'custom'; save({ rerender: true }); } }),
         selectRow({ title: 'Pépites : remise mini', value: settings.gemMinDiscount, options: [40, 50, 60, 70, 75, 80].map((v) => [v, `-${v} %`]), onChange: (v) => { settings.gemMinDiscount = Number(v); settings.level = 'custom'; save({ rerender: true }); } }),
-        selectRow({ title: 'Âge maximum des jeux', desc: 'Au-delà, ils passent derrière « Voir tout » (sauf souhaits et offres très plébiscitées)', value: settings.pcMaxAge, options: [[2, '2 ans'], [4, '4 ans'], [6, '6 ans'], [8, '8 ans'], [10, '10 ans'], [15, '15 ans'], [99, 'Sans limite']], onChange: (v) => { settings.pcMaxAge = Number(v); settings.level = 'custom'; save({ rerender: true }); } }),
+        selectRow({ title: 'Âge maximum des jeux', desc: 'Au-delà, ils passent en bas du fil (sauf souhaits et offres très plébiscitées)', value: settings.pcMaxAge, options: [[2, '2 ans'], [4, '4 ans'], [6, '6 ans'], [8, '8 ans'], [10, '10 ans'], [15, '15 ans'], [99, 'Sans limite']], onChange: (v) => { settings.pcMaxAge = Number(v); settings.level = 'custom'; save({ rerender: true }); } }),
         settings.switch ? selectRow({ title: 'Remise mini eShop', desc: 'Les jeux Nintendo sont gardés dès -20 %', value: settings.switchMinDiscount, options: [20, 30, 40, 50, 60, 70].map((v) => [v, `-${v} %`]), onChange: (v) => { settings.switchMinDiscount = Number(v); settings.level = 'custom'; save({ rerender: true }); } }) : null,
       ),
     );
     return [
       h('h1', {}, 'Ce que je veux voir'),
-      h('p', { class: 'lead' }, 'Chaque section désactivée disparaît du popup.'),
+      h('p', { class: 'lead' }, 'Ces choix règlent l’onglet « Promos » et les jeux gratuits. La recherche d’un jeu, elle, trouve tout.'),
       box('Sections', null, h('div', { class: 'rows' }, sections)),
-      w.pcDeals || w.switchDeals ? box('Niveau d’exigence', 'Les meilleures annonces d’abord : jeux récents, bien notés, demandés. Le reste attend derrière « Voir tout ».',
+      w.pcDeals || w.switchDeals ? box('Niveau d’exigence', 'Les meilleures annonces d’abord : jeux récents, bien notés, demandés. Le reste attend en bas du fil.',
         levelCards(custom ? null : settings.level, (v) => { settings.level = v; save({ rerender: true }); }), adv) : null,
     ];
   },
@@ -159,12 +160,12 @@ const PANELS = {
 
   alerts: () => {
     const w = wants(settings);
-    const rows = [];
+    const rows = [switchRow({ title: '🎯 Jeu suivi au bon prix', desc: 'Ton prix est atteint, ou le jeu est presque au plus bas connu', checked: settings.notifyFollows, onChange: set('notifyFollows') })];
     if (w.free) {
       rows.push(switchRow({ title: '🎁 Nouveau jeu gratuit', checked: settings.notifyNew, onChange: set('notifyNew') }));
       rows.push(switchRow({ title: '⏳ Rappel le dernier jour', desc: 'Si un jeu gratuit non récupéré expire dans moins de 24 h', checked: settings.notifyLastDay, onChange: set('notifyLastDay') }));
     }
-    if (w.pcDeals || w.switchDeals) rows.push(switchRow({ title: '🔥 Affaires exceptionnelles', desc: 'Erreurs de prix, chutes soudaines, plus bas historiques à -75 %+, deals hot à -60 %+', checked: settings.notifyDeals, onChange: set('notifyDeals') }));
+    if (w.pcDeals || w.switchDeals) rows.push(switchRow({ title: '🔥 Grosses affaires du moment', desc: 'Même sur des jeux que tu ne suis pas : erreurs de prix, chutes soudaines, plus bas historiques à -75 %+, deals hot à -60 %+', checked: settings.notifyDeals, onChange: set('notifyDeals') }));
     if (w.pcDeals && settings.stores.steam && settings.useWishlist) rows.push(switchRow({ title: '❤️ Liste de souhaits en promo', desc: 'Dès -50 %', checked: settings.notifyWishlist, onChange: set('notifyWishlist') }));
     return [
       h('h1', {}, 'Alertes'),
@@ -173,6 +174,8 @@ const PANELS = {
         h('div', { class: 'inline', style: 'margin-top:10px' }, h('button', { type: 'button', class: 'btn', onclick: () => chrome.runtime.sendMessage({ type: 'testNotification' }) }, 'Envoyer une notification de test'))),
       box('Fréquence', null, h('div', { class: 'rows' },
         selectRow({ title: 'Vérifier', desc: 'Erreurs de prix : 5 à 15 min conseillé. Les autres sources sont relues au plus toutes les 15 min', value: settings.intervalHours, options: INTERVALS, onChange: (v) => set('intervalHours')(Number(v)) }))),
+      settings.pc ? box('Sur les pages Steam', null, h('div', { class: 'rows' },
+        switchRow({ title: '🏷️ Afficher le bon prix sur la page du jeu', desc: 'Meilleur store, meilleure clé et plus bas connu, juste au-dessus du bouton d’achat', checked: settings.steamPanel, onChange: set('steamPanel') }))) : null,
       w.free ? box('Récupération', null, h('div', { class: 'rows' },
         switchRow({ title: '🖱️ Clic automatique sur « Obtenir » (expérimental)', desc: 'Quand tu cliques « Récupérer ». Captchas et confirmations restent manuels ; sur Epic, la commande n’est validée que si le total est à 0.', checked: settings.autoClick, onChange: set('autoClick') }))) : null,
     ];
@@ -223,13 +226,13 @@ const PANELS = {
         if (f.size > MAX_FILE) throw new Error('fichier trop gros');
         const saved = readBackup(await f.text());
         await saveSettings({ ...settings, ...saved.settings });
-        const res = await chrome.runtime.sendMessage({ type: 'importStates', states: saved.states, dealStates: saved.dealStates });
+        const res = await chrome.runtime.sendMessage({ type: 'importStates', states: saved.states, dealStates: saved.dealStates, follows: saved.follows });
         if (res?.error) throw new Error(res.error);
         settings = await getSettings();
         asked = originsFor(settings);
         renderAccess();
         const n = Object.values(saved.states).filter((s) => s.claimed && s.snapshot).length;
-        backupNote = `✔ Importé : réglages et ${n} jeu${n > 1 ? 'x' : ''} récupéré${n > 1 ? 's' : ''}.`;
+        backupNote = `✔ Importé : réglages, ${Object.keys(saved.follows).length} jeu(x) suivi(s) et ${n} jeu${n > 1 ? 'x' : ''} récupéré${n > 1 ? 's' : ''}.`;
         renderNav();
         renderPanel();
       } catch (e) {
@@ -237,7 +240,7 @@ const PANELS = {
       }
     });
     const exportBackup = async () => {
-      const blob = new Blob([JSON.stringify(makeBackup(settings, await getData()), null, 1)], { type: 'application/json' });
+      const blob = new Blob([JSON.stringify(makeBackup(settings, { ...(await getData()), ...(await getShelf()) }), null, 1)], { type: 'application/json' });
       const a = h('a', { href: URL.createObjectURL(blob), download: `freekeep-${new Date().toISOString().slice(0, 10)}.json` });
       a.click();
       setTimeout(() => URL.revokeObjectURL(a.href), 10000);
@@ -257,10 +260,10 @@ const PANELS = {
         selectRow({ title: 'Garder les deals pendant', value: settings.dealMaxAgeDays, options: [[3, '3 jours'], [7, '7 jours'], [14, '14 jours']], onChange: (v) => set('dealMaxAgeDays')(Number(v)) }),
       )),
       box('Données', null, h('div', { class: 'rows' },
-        h('div', { class: 'row' }, h('span', { class: 'row-text' }, h('strong', {}, 'Sauvegarde'), h('small', {}, 'Réglages, jeux récupérés et éléments masqués, pour un autre PC ou une réinstallation.'), backupMsg),
+        h('div', { class: 'row' }, h('span', { class: 'row-text' }, h('strong', {}, 'Sauvegarde'), h('small', {}, 'Réglages, jeux suivis, jeux récupérés et éléments masqués, pour un autre PC ou une réinstallation.'), backupMsg),
           h('button', { type: 'button', class: 'btn', onclick: exportBackup }, 'Exporter'), h('button', { type: 'button', class: 'btn', onclick: () => file.click() }, 'Importer'), file),
         switchRow({ title: 'Me prévenir des nouvelles versions', desc: 'Lit une fois par jour le numéro de version sur GitHub. Rien n’est envoyé ni installé.', checked: settings.checkUpdates, onChange: set('checkUpdates') }),
-        h('div', { class: 'row' }, h('span', { class: 'row-text' }, h('strong', {}, 'Tout réinitialiser'), h('small', {}, 'Efface l’historique des jeux récupérés, les éléments masqués et le cache. Les réglages sont conservés.')), reset))),
+        h('div', { class: 'row' }, h('span', { class: 'row-text' }, h('strong', {}, 'Tout réinitialiser'), h('small', {}, 'Efface les jeux suivis, l’historique des jeux récupérés, les éléments masqués et le cache. Les réglages sont conservés.')), reset))),
       h('p', { class: 'credits' }, 'Sources : Epic Games Store, Steam, ',
         h('a', { href: 'https://www.gamerpower.com', target: '_blank' }, 'GamerPower'), ', ',
         h('a', { href: 'https://www.cheapshark.com', target: '_blank' }, 'CheapShark'), ' (prix convertis au taux de la Banque centrale européenne), GOG, EA, eShop Nintendo, Eneba, Kinguin, Instant Gaming, Fanatical, Humble Bundle, ',

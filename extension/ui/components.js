@@ -50,19 +50,6 @@ export function yesNo({ value, yes = {}, no = {}, onChange }) {
   return h('div', { class: 'tgrid' }, [...cards.values()]);
 }
 
-// Choix unique en puces. `options` = [[valeur, texte, conseillé ?]].
-export function choiceChips(options, value, onChange) {
-  const chips = options.map(([v, label, star]) => {
-    const el = h('button', { type: 'button', class: `chip pick${v === value ? ' on' : ''}`, 'aria-pressed': String(v === value) }, `${star ? '⭐ ' : ''}${label}`);
-    el.addEventListener('click', () => {
-      chips.forEach((c) => { c.classList.toggle('on', c === el); c.setAttribute('aria-pressed', String(c === el)); });
-      onChange(v);
-    });
-    return el;
-  });
-  return h('div', { class: 'chips' }, chips);
-}
-
 // Explication repliée : rien à lire sauf si on le demande.
 export const more = (...content) => h('details', { class: 'help more' }, h('summary', {}, 'En savoir plus'), h('p', {}, ...content));
 
@@ -151,36 +138,26 @@ export function primeBox(d, onChange) {
 }
 
 // Puces de genres : une puce active = genre EXCLU
-// Renvoie un élément avec `setHits({ genre: n })` (annonces que chaque genre masquerait) et `exclude([genres])`.
 export function genreChips(excluded, onChange) {
   const set = new Set(excluded);
-  const chips = new Map(GENRES.map((g) => {
-    const n = h('span', { class: 'n' });
-    const chip = h('button', { type: 'button', class: `chip${set.has(g.id) ? ' banned' : ''}` }, `${g.emoji} ${g.label}`, n);
+  const chips = GENRES.map((g) => {
+    const chip = h('button', { type: 'button', class: `chip${set.has(g.id) ? ' banned' : ''}` }, `${g.emoji} ${g.label}`);
     chip.addEventListener('click', () => {
       if (set.has(g.id)) set.delete(g.id);
       else set.add(g.id);
       chip.classList.toggle('banned', set.has(g.id));
       onChange([...set]);
     });
-    return [g.id, { chip, n }];
-  }));
-  const box = h('div', { class: 'chips' }, [...chips.values()].map((c) => c.chip));
-  box.setHits = (hits) => { for (const [id, { n }] of chips) n.textContent = hits?.[id] ? ` ${hits[id]}` : ''; };
-  box.exclude = (ids) => {
-    ids.forEach((id) => { set.add(id); chips.get(id)?.chip.classList.add('banned'); });
-    onChange([...set]);
-  };
-  return box;
+    return chip;
+  });
+  return h('div', { class: 'chips' }, chips);
 }
 
 export { KEYWORD_SUGGESTIONS };
 
 // Saisie de mots-clés (licences à bannir)
-// `setSuggestions([{ keyword, hits, owned, star }])` trie et annote les suggestions.
 export function tagInput(values, onChange, suggestions = KEYWORD_SUGGESTIONS) {
   let list = [...values];
-  let ranked = suggestions.map((keyword) => ({ keyword, hits: 0, owned: 0, star: false }));
   const tags = h('div', { class: 'tags' });
   const input = h('input', { type: 'text', placeholder: 'Tape un nom de licence puis Entrée (ex. Call of Duty)', class: 'tag-input', autocomplete: 'off' });
   const sugg = h('div', { class: 'sugg' });
@@ -200,11 +177,8 @@ export function tagInput(values, onChange, suggestions = KEYWORD_SUGGESTIONS) {
       ...list.map((v) => h('span', { class: 'tag' }, v, h('button', { type: 'button', title: `Retirer ${v}`, onclick: () => { list = list.filter((x) => x !== v); commit(); } }, '×'))),
       input,
     );
-    const left = ranked.filter((s) => !list.some((x) => x.toLowerCase() === s.keyword.toLowerCase()));
-    sugg.replaceChildren(...(left.length ? [h('span', { class: 'sugg-label' }, 'Suggestions :'), ...left.map((s) => h('button', {
-      type: 'button', class: `chip small${s.owned ? ' owned' : ''}`, onclick: () => add(s.keyword),
-      title: s.owned ? `Tu possèdes ${s.owned} jeu${s.owned > 1 ? 'x' : ''} de cette licence` : s.hits ? `Masquerait ${s.hits} annonce${s.hits > 1 ? 's' : ''} du moment` : null,
-    }, `${s.star ? '⭐' : '+'} ${s.keyword}`, s.owned ? h('span', { class: 'n' }, ` tu en as ${s.owned}`) : s.hits ? h('span', { class: 'n' }, ` ${s.hits}`) : null))] : []));
+    const left = suggestions.filter((x) => !list.some((v) => v.toLowerCase() === x.toLowerCase()));
+    sugg.replaceChildren(...(left.length ? [h('span', { class: 'sugg-label' }, 'Suggestions :'), ...left.map((x) => h('button', { type: 'button', class: 'chip small', onclick: () => add(x) }, `+ ${x}`))] : []));
   };
   input.addEventListener('keydown', (e) => {
     if (e.key === 'Enter' || e.key === ',') {
@@ -226,20 +200,14 @@ export function tagInput(values, onChange, suggestions = KEYWORD_SUGGESTIONS) {
   });
   tags.addEventListener('click', () => input.focus());
   render();
-  const root = h('div', { class: 'tagbox' }, tags, sugg);
-  root.setSuggestions = (r) => { ranked = r; render(); };
-  return root;
+  return h('div', { class: 'tagbox' }, tags, sugg);
 }
 
 export function levelCards(value, onChange) {
-  const wrap = h('div', { class: 'tgrid three' });
-  const extras = {};
   const cards = Object.entries(LEVELS).map(([id, l]) => {
-    const extra = h('small', { class: 'level-extra' });
-    extras[id] = extra;
     const card = h('button', { type: 'button', 'data-level': id, class: `tcard radio${value === id ? ' on' : ''}` },
       h('span', { class: 'tcard-icon' }, l.emoji),
-      h('span', { class: 'tcard-text' }, h('strong', {}, l.label), h('small', {}, l.desc), extra),
+      h('span', { class: 'tcard-text' }, h('strong', {}, l.label), h('small', {}, l.desc)),
       h('span', { class: 'tcard-check' }, '✓'));
     card.addEventListener('click', () => {
       cards.forEach((c) => c.classList.remove('on'));
@@ -248,12 +216,7 @@ export function levelCards(value, onChange) {
     });
     return card;
   });
-  wrap.append(...cards);
-  wrap.setCounts = (counts, recommended) => {
-    cards.forEach((c) => c.classList.toggle('reco', c.dataset.level === recommended));
-    for (const [id, el] of Object.entries(extras)) el.textContent = counts?.[id] != null ? `≈ ${counts[id]} annonces${id === recommended ? ' · ⭐ conseillé pour toi' : ''}` : '';
-  };
-  return wrap;
+  return h('div', { class: 'tgrid three' }, cards);
 }
 
 // Champ « lien de profil Steam » + bouton de vérification

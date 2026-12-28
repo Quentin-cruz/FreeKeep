@@ -142,69 +142,33 @@ async function main() {
   await next();
   await until('stores/stores');
   // Le curseur descend : la flèche suit, une catégorie à la fois
-  await hover('[data-part=bundles]');
-  await until('stores/bundles');
-  await hover('[data-part=prime]');
-  assert.equal(await where(), 'stores/bundles', 'pas de saut tant que « Les bundles » n’a pas de réponse');
-  await hover('[data-part=bundles] [data-answer=yes]');
-  await click('[data-part=bundles] [data-answer=yes]');
-  await until('stores/bundleSites');
   await hover('[data-part=prime]');
   await until('stores/prime');
+  await hover('[data-part=keyshops]');
+  assert.equal(await where(), 'stores/prime', 'pas de saut tant que Prime n’a pas de réponse');
   await hover('[data-part=stores]');
   await sleep(600);
   assert.equal(await where(), 'stores/prime', 'la flèche ne remonte pas');
   console.log('✔ la flèche suit le curseur vers le bas, sans sauter de catégorie, et ne remonte jamais');
-  await hover('[data-part=prime]');
   await click('[data-part=prime] [data-answer=yes]');
   await until('stores/primeStores');
   console.log('✔ « Oui » à Prime ouvre la suite');
-  await hover('#btn-next');
-  await until('stores/primeStores/bouton');
-  console.log('✔ curseur sur le bouton : la flèche y va');
+  await hover('[data-part=keyshops]');
+  await until('stores/keyshops');
+  await click('[data-part=keyshops] [data-answer=yes]');
+  await until('stores/keyshops/bouton');
   // Quitter puis revenir
   await next();
-  await until('content/pc');
+  await until('steam/steam');
   await cdp('Page.reload', {}, ob);
   await sleep(1500);
-  assert.match(await where(), /^content\//);
+  assert.match(await where(), /^steam\//);
   assert.ok(await run(ob, "document.querySelector('#btn-back').style.visibility !== 'hidden'"));
   console.log('✔ le tutoriel reprend où il en était');
-  // Aucune réponse cochée d'avance : on répond « Non », la 1re fréquence ou « Équilibré », sinon « Suite »
-  const answerHere = `(() => {
-    const p = document.querySelector('.part.active');
-    if (!p || document.body.classList.contains('ready')) return false;
-    const pick = (!p.querySelector('[data-answer].on') && p.querySelector('[data-answer=no]'))
-      || (!p.querySelector('.chip.pick.on') && p.querySelector('.chip.pick'))
-      || (!p.querySelector('[data-level].on') && p.querySelector('[data-level=balanced]'));
-    if (!pick) return false;
-    pick.click();
-    return true;
-  })()`;
-  const step = async () => { if (await run(ob, answerHere)) await sleep(700); else await next(); };
-  assert.equal(await run(ob, "document.querySelectorAll('[data-answer].on').length"), 0, 'rien de coché d’avance');
-  for (let i = 0; i < 20 && (await where()) !== 'content/dept'; i++) await step();
-  // Département : « OK » valide et la flèche descend
-  await run(ob, "document.querySelector('[data-part=dept] input').value = '80'; document.querySelector('[data-part=dept] input').dispatchEvent(new Event('input', { bubbles: true }))");
-  await click('[data-part=dept] .btn');
-  await until('content/keyshops');
-  console.log('✔ « OK » au département : la flèche passe à la suite');
-  for (let i = 0; i < 20 && !(await where()).startsWith('level/'); i++) await step();
-  // Page 5 : un message différent pour chaque niveau
-  const callout = () => run(ob, "document.querySelector('[data-part=level] .callout').textContent");
-  assert.match(await callout(), /Clique sur un niveau/);
-  await click('[data-level=strict]');
-  const strict = await callout();
-  await click('[data-level=wide]');
-  const wide = await callout();
-  assert.ok(/Que les affaires de fou/.test(strict) && /Large/.test(wide) && strict !== wide, `${strict} / ${wide}`);
-  console.log('✔ page 5 : un message par niveau');
-  await click('[data-level=balanced]');
-  for (let i = 0; i < 20 && !(await where()).startsWith('steam/'); i++) await step();
-  // Page 6 : session Steam non connectée (profil jetable) → le profil public est proposé à la place
-  await sleep(2500);
+  // Session Steam non connectée (profil jetable) → le profil public est proposé à la place
+  await sleep(2000);
   assert.ok(await run(ob, "!document.querySelector('[data-part=profile]').hidden"), 'session absente : profil proposé');
-  for (let i = 0; i < 40 && !(await where()).startsWith('done/'); i++) await step();
+  for (let i = 0; i < 20 && !(await where()).startsWith('done/'); i++) await next();
   await until('done//bouton');
   // L'installation ouvre aussi son propre onglet de tutoriel : on compte ceux qui restent
   const tutoTabs = async () => (await cdp('Target.getTargets')).result.targetInfos.filter((t) => t.type === 'page' && t.url.includes('onboarding.html')).length;
@@ -212,23 +176,33 @@ async function main() {
   await next();
   await sleep(1500);
   const saved = await run(ob, "import('/src/store.js').then((m) => m.getSettings())");
-  assert.ok(saved.onboarded && saved.prime && saved.autoClick === false && saved.level === 'balanced' && saved.departments === '80', JSON.stringify({ prime: saved.prime, autoClick: saved.autoClick, level: saved.level }));
-  for (const k of ['switch2', 'bundles', 'keyshops', 'hideOwned', 'useWishlist', 'intervalHours']) assert.notEqual(saved[k], undefined, k);
+  assert.ok(saved.onboarded && saved.prime && saved.keyshops && saved.switch2 && saved.notifyFollows && saved.autoClick === false && saved.level === 'balanced', JSON.stringify(saved));
   assert.ok(await run(ob, "import('/src/store.js').then((m) => m.getDraft()).then((d) => d === null)"));
   console.log('✔ réglages enregistrés');
   await sleep(2500);
   assert.equal(await tutoTabs(), tabsBefore - 1, 'onglet du tutoriel fermé');
   console.log('✔ l’onglet du tutoriel se ferme tout seul');
 
-  const pop = await open('popup/popup.html?tab=1', 420, 700);
-  await sleep(2000);
-  assert.ok(await run(pop, "document.querySelector('#onboard').hidden && document.querySelectorAll('.section:not([hidden])').length >= 3"));
-  assert.ok(await run(pop, 'document.documentElement.scrollWidth <= innerWidth'));
-  // Vrai format du popup (400 px), avec de gros compteurs : aucun débordement de côté
-  const narrow = await open('popup/popup.html', 400, 600);
-  await sleep(1500);
-  await run(narrow, "document.querySelectorAll('.section .count').forEach((c) => { c.textContent = '188'; })");
-  assert.ok(await run(narrow, 'document.documentElement.scrollWidth <= 400 && [...document.querySelectorAll(".section")].every((s) => s.getBoundingClientRect().right <= 400)'), 'onglets dans la largeur');
+  // Popup : on cherche un jeu, sa fiche s'ouvre, on le suit, il est dans « Mes jeux »
+  const pop = await open('popup/popup.html?tab=1', 420, 600);
+  await sleep(1000);
+  const seen = async (expression, max = 15000) => {
+    for (let t = 0; t < max; t += 200) {
+      if (await run(pop, expression)) return;
+      await sleep(200);
+    }
+    assert.fail(`jamais vu : ${expression}`);
+  };
+  await run(pop, "document.querySelector('#q').value = 'hades'; document.querySelector('#q').dispatchEvent(new Event('input', { bubbles: true }))");
+  await seen("[...document.querySelectorAll('.game .title')].some((t) => t.textContent === 'Hades')");
+  await run(pop, "[...document.querySelectorAll('.game')].find((g) => g.querySelector('.title').textContent === 'Hades').click()");
+  await seen("document.querySelector('.sheet .verdict strong')?.textContent.length > 3 && /\\d,\\d\\d/.test(document.querySelector('.tile b').textContent)");
+  await run(pop, "document.querySelector('.follow .btn.primary').click()");
+  await seen("!!document.querySelector('.follow.on')");
+  await run(pop, "document.querySelector('[data-view=home]').click()");
+  await seen("[...document.querySelectorAll('.game .title')].some((t) => t.textContent === 'Hades')");
+  assert.ok(await run(pop, 'document.documentElement.scrollWidth <= 420'), 'rien ne dépasse');
+  console.log('✔ recherche, fiche prix, suivi');
   const opt = await open('options/options.html', 1280, 900);
   assert.ok(await run(opt, "document.querySelectorAll('#nav button').length >= 5 && document.querySelector('#access').hidden"));
   console.log('✔ popup et réglages s’affichent');

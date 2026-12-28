@@ -71,6 +71,8 @@ const closeGate = () => {
 };
 
 await import('../extension/background.js');
+const { lanes } = await import('../extension/src/lanes.js');
+for (const lane of Object.values(lanes)) lane.gap = 0; // faux réseau : inutile d'espacer les requêtes
 const onMessage = chrome.runtime.onMessage.listeners[0];
 const send = (msg, sender = {}) => new Promise((resolve) => onMessage(msg, sender, resolve));
 
@@ -332,20 +334,6 @@ test('Tutoriel : le lien de profil annonce les jeux possédés', async () => {
   }
 });
 
-test('Tutoriel : estimation sans rien enregistrer dans les réglages', async () => {
-  await setup();
-  const before = await chrome.storage.sync.get('settings');
-  const cs = (id, title, discount) => ({ id, source: 'cheapshark', section: 'pc', channel: 'official', platform: 'steam', title, price: 5, currency: 'EUR', discount, flags: {}, crit: { normal: 59.99, meta: 90, steam: 92, count: 9000 }, offers: { steam: { price: 5, normalPrice: 59.99, discount, currency: 'EUR' } } });
-  await chrome.storage.local.set({ dealCache: { cheapshark: { at: Date.now(), items: [cs('cs:1', 'LEGO City', 80), cs('cs:2', 'Hades II', 65), cs('cs:3', 'Control', 45)], steam: {} } } });
-  const draft = { ...DEFAULT_SETTINGS, pcDeals: true, bundles: false, dealabs: false, excludedGenres: [] };
-  const est = await send({ type: 'estimate', settings: draft });
-  assert.deepEqual(est.counts, { strict: 1, balanced: 2, wide: 3 });
-  assert.equal(est.hits.keywords.LEGO, 1);
-  const banned = await send({ type: 'estimate', settings: { ...draft, bannedKeywords: ['LEGO'] } });
-  assert.deepEqual(banned.counts, { strict: 0, balanced: 1, wide: 2 });
-  assert.deepEqual(await chrome.storage.sync.get('settings'), before);
-});
-
 test('Jeux Prime sans abonnement : comptés, pas affichés', async () => {
   await setup();
   const real = globalThis.fetch;
@@ -394,7 +382,7 @@ test('Tutoriel quitté en route : réponses gardées et alertes après 30 min', 
   const draft = { ...(await getSettings()), intervalHours: 1 };
   const go = async (at) => {
     await saveDraft({ draft, pos: null, base, at });
-    await chrome.storage.local.set({ meta: { firstSeen: at } });
+    await chrome.storage.local.set({ meta: { firstSeen: at, dealsInitialized: true } }); // pas la toute première : aucune vérification enchaînée
     notified = [];
     await send({ type: 'refresh' });
     return (await getSettings()).intervalHours;
@@ -441,4 +429,49 @@ test('Importer une sauvegarde ne perd aucun jeu récupéré', async () => {
   assert.ok(states[a.key].claimed && states[a.key].hidden && states[b.key].claimed);
   assert.equal(states[b.key].claimedAt, 5);
   assert.ok(dealStates.x.hidden);
+});
+
+test('Jeu suivi : prix relu en fond, une seule alerte, rien si les alertes sont coupées', async () => {
+  await setup();
+  let price = 5000;
+  const real = globalThis.fetch;
+  globalThis.fetch = async (url, init) => {
+    if (String(url).includes('GetItems') && String(url).includes('777')) return new Response(JSON.stringify({ response: { store_items: [{ appid: 777, success: 1, type: 0, name: 'Jeu Suivi', best_purchase_option: { final_price_in_cents: String(price), original_price_in_cents: '5000', discount_pct: Math.round(100 - price / 50) } }] } }));
+    return real(url, init);
+  };
+  const settle = async () => { await send({ type: 'refresh' }); for (let i = 0; i < 60; i++) await new Promise((r) => setTimeout(r, 10)); };
+  try {
+    const res = await send({ type: 'follow', key: 'steam:777', target: 20, keys: false });
+    assert.equal(res.follow.target, 20);
+    assert.equal(res.sheet.verdict.best.price, 50);
+    notified = [];
+    await settle();
+    assert.ok(!notified.some((n) => /Jeu Suivi/.test(n)), 'plein tarif : silence');
+    price = 1500;
+    await settle();
+    assert.equal(notified.filter((n) => /Prix atteint : Jeu Suivi/.test(n)).length, 1);
+    await settle();
+    assert.equal(notified.filter((n) => /Jeu Suivi/.test(n)).length, 1, 'pas répété');
+    const state = await send({ type: 'getState' });
+    assert.deepEqual(state.follows.map((f) => [f.title, f.reached, f.offer.price]), [['Jeu Suivi', true, 15]]);
+
+    const { settings } = await chrome.storage.sync.get('settings');
+    await chrome.storage.sync.set({ settings: { ...settings, notifyFollows: false } });
+    price = 1000;
+    notified = [];
+    await settle();
+    assert.ok(!notified.some((n) => /Jeu Suivi/.test(n)));
+    assert.equal((await send({ type: 'unfollow', key: 'steam:777' })).follow, null);
+    assert.equal((await send({ type: 'getState' })).follows.length, 0);
+    assert.match((await send({ type: 'follow', key: 'pirate:1' })).error, /inconnu/);
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('Encart Steam : coupé dans les réglages, il ne lit rien', async () => {
+  await setup();
+  const { settings } = await chrome.storage.sync.get('settings');
+  await chrome.storage.sync.set({ settings: { ...settings, steamPanel: false } });
+  assert.deepEqual(await send({ type: 'panel', key: 'steam:777' }), { off: true });
 });

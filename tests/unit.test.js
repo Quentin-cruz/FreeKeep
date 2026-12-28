@@ -7,6 +7,9 @@ import { mergeGames } from '../extension/src/merge.js';
 import { cleanGamerPowerTitle, titlesMatch, parseUtc, formatDuration } from '../extension/src/util.js';
 import { stateFor, patchState, keysForHistory } from '../extension/src/store.js';
 import { epicFixture, gamerPowerFixture, steamSearchFixture } from './fixtures.js';
+import { lanes, makeLane } from '../extension/src/lanes.js';
+
+for (const lane of Object.values(lanes)) lane.gap = 0; // faux réseau : inutile d'espacer les requêtes
 
 const now = Date.now();
 const ALL = ['epic', 'steam', 'gog', 'ubisoft'];
@@ -303,7 +306,7 @@ test('NEXARDA : quelques jeux par vérification, absents retenus, prix relus tou
     return new Response(JSON.stringify(body));
   };
   try {
-    const limits = { perRun: 3, pause: 0, priceTtl: 6 * 3600e3, foundTtl: 30 * 86400e3, missTtl: 3 * 86400e3 };
+    const limits = { perRun: 3, priceTtl: 6 * 3600e3, foundTtl: 30 * 86400e3, missTtl: 3 * 86400e3 };
     const cache = {};
     const ids = ['900101', '42', '900301', '900101'];
     let out = await lookupNexarda(ids, cache, now, limits);
@@ -1215,7 +1218,6 @@ import { parseLootScraper, primeStoreFromUrl, parseGogGifts } from '../extension
 import { gmgTiers, indieGalaTiers } from '../extension/src/sources/bundles.js';
 import { parsePurchaseOptions, buildSteamBundles, parseGogPacks, parseItch } from '../extension/src/sources/storebundles.js';
 import { keepAtLevel, WIDEST } from '../extension/src/levels.js';
-import { tasteFrom, genresToHide, rankFranchises, filterHits, recommendedLevel } from '../extension/src/recommend.js';
 import { assembleDeals } from '../extension/src/refresh-deals.js';
 import { bundleStoreOf, PC_STORE_ORDER } from '../extension/src/config.js';
 
@@ -1335,29 +1337,6 @@ test('Niveaux : lecture au plus large, tri ensuite', () => {
   assert.deepEqual(cache, copy);
 });
 
-test('Recommandations : goûts Steam, effet des filtres, niveau conseillé', () => {
-  const games = [...Array.from({ length: 30 }, (_, i) => ({ name: 'RPG ' + i, tags: [122] })), { name: 'LEGO City', tags: [21] }, { name: 'Borderlands 2', tags: [1663] }, { name: 'Borderlands 3', tags: [1774] }];
-  const taste = tasteFrom(games);
-  assert.equal(taste.total, 33);
-  assert.equal(taste.genres.rpg, 30);
-  assert.equal(taste.franchises.Borderlands, 2);
-  const hide = genresToHide(taste, { sport: 12, racing: 3 }, ['horror']);
-  assert.equal(hide[0], 'sport', 'le plus utile d’abord');
-  assert.ok(!hide.includes('rpg') && !hide.includes('horror') && !hide.includes('shooter'));
-  assert.deepEqual(genresToHide(tasteFrom(games.slice(0, 5)), {}), [], 'trop peu de jeux pour conclure');
-  const ranked = rankFranchises(taste, { 'Mass Effect': 4, LEGO: 9 });
-  assert.equal(ranked[0].keyword, 'Mass Effect');
-  assert.ok(ranked[0].star);
-  assert.ok(ranked.find((r) => r.keyword === 'LEGO').owned === 1 && !ranked.find((r) => r.keyword === 'LEGO').star);
-  assert.equal(rankFranchises(null, { LEGO: 9 })[0].keyword, 'LEGO', 'sans Steam : seulement l’effet sur les annonces');
-  const hits = filterHits([{ title: 'LEGO Batman' }, { title: 'EA FC 27' }], [{ title: 'Zombie Army 4' }]);
-  assert.equal(hits.keywords.LEGO, 1);
-  assert.equal(hits.keywords['EA Sports FC'], 1);
-  assert.equal(hits.keywords['Zombie Army'], 1);
-  assert.equal(recommendedLevel({ strict: 100, balanced: 200, wide: 240 }), 'balanced');
-  assert.equal(recommendedLevel({ strict: 200, balanced: 430, wide: 450 }), 'strict');
-});
-
 test('Réglages par défaut et listes demandées', () => {
   assert.equal(DEFAULT_SETTINGS.intervalHours, 0.25);
   assert.deepEqual(PC_STORE_ORDER, ['steam', 'epic', 'gog', 'ea', 'ubisoft', 'battlenet', 'microsoft', 'itch', 'indiegala', 'other']);
@@ -1455,17 +1434,17 @@ const walk = (d) => {
   throw new Error('tutoriel sans fin');
 };
 
-test('Tutoriel : plateformes, puis bundles, puis Amazon Prime, une catégorie à la fois', () => {
+test('Tutoriel : six pages, seulement l’indispensable, une catégorie à la fois', () => {
   const d = tutoDraft();
   const only = (id) => walk(d).filter((x) => x.startsWith(id));
-  assert.deepEqual(only('stores'), ['stores/stores', 'stores/bundles', 'stores/bundleSites', 'stores/prime']);
-  d.bundles = false;
+  assert.deepEqual(STEPS.map((s) => s.id), ['welcome', 'platforms', 'stores', 'steam', 'alerts', 'done']);
+  assert.deepEqual(only('stores'), ['stores/stores', 'stores/prime', 'stores/keyshops']);
   d.prime = true;
-  assert.deepEqual(only('stores'), ['stores/stores', 'stores/bundles', 'stores/prime', 'stores/primeStores']);
+  assert.deepEqual(only('stores'), ['stores/stores', 'stores/prime', 'stores/primeStores', 'stores/keyshops']);
   assert.deepEqual(only('platforms'), ['platforms/machines']);
   d.switch = true;
   assert.deepEqual(only('platforms'), ['platforms/machines', 'platforms/switch2']);
-  assert.ok(walk(tutoDraft({ pc: false, switch: true })).every((x) => !/^(stores|steam)/.test(x) && x !== 'content/pc' && x !== 'alerts/autoClick'));
+  assert.ok(walk(tutoDraft({ pc: false, switch: true })).every((x) => !/^(stores|steam)/.test(x)));
 });
 
 test('Tutoriel : aller-retour complet, quelles que soient les réponses', () => {
@@ -1510,13 +1489,8 @@ test('Tutoriel : réponses impossibles refusées, avec retour à la bonne questi
   assert.match(r2.error, /plateforme/);
   at(r2.pos, { step: 'stores', part: 'stores' });
 
-  const nothing = tutoDraft({ switch: true, freeGames: false, pcDeals: false, bundles: false, switchDeals: false });
-  const r3 = flow.forward(STEPS, nothing, { step: 'content', part: 'keyshops', seen });
-  assert.match(r3.error, /catégorie/);
-  at(r3.pos, { step: 'content', part: 'pc' });
-
   // « Passer » saute toute la page
-  at(flow.forward(STEPS, tutoDraft(), { step: 'steam', part: 'steam' }, { skipPage: true }).pos, { step: 'exclude', part: 'genres' });
+  at(flow.forward(STEPS, tutoDraft(), { step: 'steam', part: 'steam' }, { skipPage: true }).pos, { step: 'alerts', part: 'notify' });
 });
 
 // Brouillon comme dans le tutoriel : aucune question n'a de réponse cochée d'avance
@@ -1536,24 +1510,22 @@ test('Tutoriel : la flèche avance quand la réponse est complète, jamais par-d
     for (let to = pos; (to = flow.follow(STEPS, d, reply(to)));) out.push(to.part);
     return out;
   };
-  const page = flow.select(STEPS, d, { step: 'stores' }, 'stores');
-  assert.equal(d.bundles, undefined, 'rien de coché d’avance');
-  assert.deepEqual(path(page), ['stores', 'bundles', 'bundleSites', 'prime', 'primeStores']);
+  assert.equal(d.prime, undefined, 'rien de coché d’avance');
+  assert.deepEqual(path(flow.select(STEPS, d, { step: 'stores' }, 'stores')), ['stores', 'prime', 'primeStores', 'keyshops']);
 
   // Pas de saut : une catégorie ne s'ouvre que si celles d'avant sont remplies
   const e = blankDraft();
   const start = flow.select(STEPS, e, { step: 'stores' }, 'stores');
-  assert.ok(flow.reachable(STEPS, e, start, 'bundles'));
-  assert.ok(!flow.reachable(STEPS, e, start, 'prime'), 'pas encore ouverte : « Les bundles » d’abord');
-  let pos = flow.follow(STEPS, e, start);
-  assert.equal(pos.part, 'bundles');
+  assert.ok(flow.reachable(STEPS, e, start, 'prime'));
+  assert.ok(!flow.reachable(STEPS, e, start, 'keyshops'), 'Prime d’abord');
+  const pos = flow.follow(STEPS, e, start);
+  assert.equal(pos.part, 'prime');
   assert.ok(!flow.complete(STEPS, e, pos), 'question ouverte mais sans réponse');
   assert.equal(flow.forward(STEPS, e, pos).error, 'Choisis une réponse.', '« Suite » ne choisit pas à ta place');
-  assert.ok(!flow.reachable(STEPS, e, pos, 'prime'));
-  e.bundles = false;
+  e.prime = false;
   assert.ok(flow.complete(STEPS, e, pos), 'Non cliqué : la flèche peut partir');
-  assert.ok(flow.reachable(STEPS, e, pos, 'prime'), '« Quels bundles ? » disparaît avec Non');
-  assert.equal(flow.firstGap(STEPS, e, pos), 'prime');
+  assert.ok(flow.reachable(STEPS, e, pos, 'keyshops'));
+  assert.equal(flow.firstGap(STEPS, e, pos), 'keyshops');
 
   // Page 2 : PC seul, on peut encore cocher la Switch ; tout coché, la flèche descend sur « Switch 2 »
   const f = blankDraft();
@@ -1563,17 +1535,12 @@ test('Tutoriel : la flèche avance quand la réponse est complète, jamais par-d
   assert.ok(flow.complete(STEPS, f, machines));
   const sw2 = flow.follow(STEPS, f, machines);
   assert.equal(sw2.part, 'switch2');
-  assert.ok(!flow.progress(STEPS, f, sw2).complete, 'Switch 2 sans réponse : pas encore le bouton');
   assert.match(flow.forward(STEPS, f, sw2).error, /réponse/);
   f.switch2 = false;
   assert.equal(flow.forward(STEPS, f, sw2).pos.step, 'stores');
 
-  // Ancienne sauvegarde, sans réponses notées : ce qui a été vu compte comme répondu
-  assert.equal(flow.resumeAt(STEPS, d, { step: 'stores', part: 'prime', seen: ['stores/stores', 'stores/bundles', 'stores/bundleSites', 'stores/prime'] }).part, 'prime');
   // Question sans réponse : on reprend sur elle, pas plus bas
-  assert.equal(flow.resumeAt(STEPS, blankDraft(), { step: 'stores', part: 'prime', seen: ['stores/stores', 'stores/bundles', 'stores/bundleSites', 'stores/prime'], done: [] }).part, 'bundles');
-  // Niveau d'exigence : une question comme les autres
-  assert.equal(flow.forward(STEPS, blankDraft(), flow.select(STEPS, blankDraft(), { step: 'level' }, 'level')).error, 'Choisis une réponse.');
+  assert.equal(flow.resumeAt(STEPS, blankDraft(), { step: 'stores', part: 'keyshops', seen: ['stores/stores', 'stores/prime', 'stores/keyshops'], done: [] }).part, 'prime');
 });
 
 // ---------- Santé des sources ----------
@@ -1661,7 +1628,7 @@ test('Tutoriel : reprise là où on l’a quitté', () => {
   assert.deepEqual(flow.resumeAt(STEPS, d, pos), pos);
   // Réponse qui fait disparaître la page ou la question : on repart d'un endroit qui existe
   assert.equal(flow.resumeAt(STEPS, tutoDraft({ pc: false, switch: true }), pos).step, 'welcome');
-  assert.equal(flow.resumeAt(STEPS, tutoDraft({ bundles: false }), { step: 'stores', part: 'bundleSites', seen: ['stores/stores'] }).part, 'bundles');
+  assert.equal(flow.resumeAt(STEPS, tutoDraft(), { step: 'stores', part: 'primeStores', seen: ['stores/stores'] }).part, 'prime');
   assert.equal(flow.resumeAt(STEPS, d, null).step, 'welcome');
 });
 
@@ -1673,7 +1640,9 @@ const { isNewer } = await import('../extension/src/update.js');
 test('Sauvegarde : aller-retour, sans la clé ; contenu douteux écarté', () => {
   const settings = { ...structuredClone(DEFAULT_SETTINGS), prime: true, bannedKeywords: ['LEGO'], onboarded: true };
   const states = { 'epic:a': { claimed: true, claimedAt: 5, snapshot: { title: 'A', store: 'epic', url: 'https://a.test/', images: ['https://i.test/1.jpg'], worth: '10 €' } } };
-  const file = JSON.stringify(makeBackup(settings, { states, dealStates: { d: { hidden: true, at: 1 } } }));
+  const follows = { 'steam:10': { key: 'steam:10', title: 'Jeu', image: 'https://i.test/a.jpg', platform: 'pc', target: 12.5, keys: true, addedAt: 7, alerted: null } };
+  const file = JSON.stringify(makeBackup(settings, { states, dealStates: { d: { hidden: true, at: 1 } }, follows, sheets: { x: 1 } }));
+  assert.ok(!file.includes('sheets'), 'les prix lus ne sont pas sauvegardés');
   assert.ok(!file.includes('secret'));
   const back = readBackup(file);
   assert.equal(back.settings.prime, true);
@@ -1681,6 +1650,10 @@ test('Sauvegarde : aller-retour, sans la clé ; contenu douteux écarté', () =>
   assert.ok(!('onboarded' in back.settings));
   assert.deepEqual(back.states, states);
   assert.deepEqual(back.dealStates, { d: { hidden: true, at: 1 } });
+  assert.deepEqual(back.follows, follows);
+  const odd = readBackup(JSON.stringify({ ...JSON.parse(file), follows: { 'steam:1': { title: 'A', image: 'javascript:x', target: -4 }, 'http:1': { title: 'B' }, 'steam:2': null } }));
+  assert.deepEqual(Object.keys(odd.follows), ['steam:1']);
+  assert.deepEqual([odd.follows['steam:1'].image, odd.follows['steam:1'].target], [null, null]);
 
   const bad = JSON.parse(file);
   Object.assign(bad.settings, { pc: 'oui', level: 'x', intervalHours: 0.0001, inconnu: 1, ggdealsKey: 'volée', bannedKeywords: [1, 'ok'], stores: { steam: 'x', gog: false, pirate: true } });
@@ -1737,7 +1710,7 @@ test('Accès refusé : la source n’est pas appelée, sans compter comme une pa
 // ===========================================================================
 // v1.7 : sélection (jeux voulus, âge, note, votes)
 // ===========================================================================
-import { judge, selectDeals, firstOnes, minDiscountFor, isAddon, fillReference } from '../extension/src/selection.js';
+import { judge, selectDeals, minDiscountFor, isAddon, fillReference } from '../extension/src/selection.js';
 import { parseTopSellers, buildWanted, applyLows } from '../extension/src/sources/wanted.js';
 import { cleanLabel } from '../extension/src/deals.js';
 
@@ -1786,16 +1759,6 @@ test('Sélection : remise mini selon l’âge, petits jeux, DLC, prix de référ
   assert.equal(deluxe.discount, null, 'une édition Deluxe n’a pas le prix du jeu seul');
   const deals = selectDeals([pcDeal({ id: 'a', title: 'Les Sims™ 3 Kit Diesel' }), pcDeal({ id: 'b', title: 'Big Game', normalPrice: 59.99 })], ctxOf());
   assert.deepEqual(deals.map((d) => d.id), ['b']);
-});
-
-test('Sélection : section limitée, souhaits et erreurs de prix toujours montrés', () => {
-  const list = Array.from({ length: 40 }, (_, i) => ({ id: String(i), good: true, flags: { wishlist: i === 39 } }));
-  const s = { ...DEFAULT_SETTINGS, level: 'balanced' };
-  const first = firstOnes(list, 'pc', s);
-  assert.equal(first.length, 31);
-  assert.ok(first.some((d) => d.id === '39'));
-  assert.equal(firstOnes(list, 'pc', { ...s, level: 'strict' }).length, 16);
-  assert.equal(firstOnes([{ good: false, flags: {} }], 'pc', s).length, 0);
 });
 
 test('Sélection : Switch et bundles', () => {
@@ -1864,4 +1827,180 @@ test('Une carte par jeu PC : promo officielle, annonce Dealabs et clé ensemble'
   assert.equal(extractGameName('Final Fantasy VII Rebirth + carte promotionnelle exclusive Micromania'), 'Final Fantasy VII Rebirth');
   assert.equal(extractGameName('Mario + The Lapins Crétins Kingdom Battle'), 'Mario + The Lapins Crétins Kingdom Battle');
   assert.ok(dealKey({ source: 'dealabs', section: 'switch', title: 'Final Fantasy VII Rebirth sur Nintendo Switch 2 + Carte Promotionnelle' }), 'une seule carte pour ce jeu');
+});
+
+// ===========================================================================
+// v1.9 : recherche, fiche prix, jeux suivis, goûts
+// ===========================================================================
+import { parseOffers, mergeOffers, flagDoubtful, lowInEuros, bundlesWith, dealsAbout, verdict, sayVerdict, checkTarget } from '../extension/src/compare.js';
+import { searchGames, loadGame, cheapsharkOffers } from '../extension/src/sources/lookup.js';
+import { buildTaste, affinity } from '../extension/src/taste.js';
+import { dress, shelfList } from '../extension/src/shelf.js';
+
+const nxOffer = (name, price, over = {}) => ({ url: `https://nexarda.test/${name}`, store: { name, official: false, type: 'Key Seller' }, edition: 'Standard Edition', region: 'Global', platform: 'Steam', available: true, price, coupon: { available: false, code: '' }, ...over });
+const official = (name, price, over = {}) => nxOffer(name, price, { store: { name, official: true, type: 'Official Store' }, ...over });
+const nx = (...list) => ({ success: true, prices: { currency: 'EUR', list } });
+const off = (store, price, kind = 'official', over = {}) => ({ store, price, kind, url: 'https://x.test/', platform: 'Steam', code: null, approx: false, ...over });
+
+test('Fiche prix : seules les vraies offres PC, une par vendeur', () => {
+  const offers = parseOffers(nx(
+    official('Fanatical', 34.19), nxOffer('GAMESEAL', 25.71, { coupon: { available: true, code: 'SEAL17' } }),
+    nxOffer('Kinguin', 9, { platform: 'Xbox' }), nxOffer('Eneba', 8, { region: 'Latin America' }), nxOffer('G2A', 7, { available: false }),
+    nxOffer('Gamivo', 30, { edition: 'Shadow of the Erdtree Edition' }), nxOffer('eBay', 3), nxOffer('Pirate', 1, { url: 'javascript:alert(1)' }),
+    official('Green Man Gaming', 13.05, { platform: 'Rockstar Games Launcher' }), official('Argos', -99)));
+  assert.deepEqual(offers.map((o) => `${o.store} ${o.kind}`), ['Fanatical official', 'GAMESEAL key', 'Green Man Gaming official']);
+  assert.equal(offers[1].code, 'SEAL17');
+  assert.throws(() => parseOffers({ success: false }), /inattendue/);
+  assert.throws(() => parseOffers({ success: true, prices: { currency: 'USD', list: [] } }), /USD/);
+
+  // Prix Steam exact d'abord ; le même revendeur vu par CheapShark sous un autre launcher n'est pas répété
+  const merged = mergeOffers([off('Steam', 14.99)], [off('Steam', 15.5), off('Green Man Gaming', 13.05, 'official', { platform: 'Rockstar Games Launcher' })],
+    [off('GreenManGaming', 13.04), off('Epic Games Store', 14, 'official', { platform: 'Epic Games' })]);
+  assert.deepEqual(merged.map((o) => `${o.store} ${o.price}`), ['Green Man Gaming 13.05', 'Epic Games Store 14', 'Steam 14.99']);
+
+  // Une clé absurde n'est jamais « la meilleure »
+  const keys = flagDoubtful([off('Louche', 2, 'key'), off('A', 20, 'key'), off('B', 21, 'key'), off('C', 22, 'key')]);
+  assert.deepEqual(keys.map((o) => !!o.doubt), [true, false, false, false]);
+  assert.equal(verdict({ offers: keys }).key.store, 'A');
+});
+
+test('Verdict : plus bas connu, bon prix, plein tarif, et ce qu’on ne sait pas', () => {
+  const at = now - 90 * 86400e3;
+  const v = (price, low, over = {}) => verdict({ offers: price ? [off('Steam', price)] : [], normal: 60, low: low && { price: low, at, approx: true }, ...over }, now);
+  assert.equal(v(30, 30).level, 'buy');
+  assert.equal(v(31, 30).level, 'buy', 'à 5 % près');
+  assert.equal(v(36, 30).level, 'good');
+  assert.equal(v(45, 30).level, 'wait');
+  assert.equal(v(60, 30).level, 'full');
+  assert.equal(v(25, 30).level, 'buy', 'nouveau record');
+  assert.deepEqual([v(25, 30).low.price, v(25, 30).low.at], [25, null]);
+  assert.equal(v(30, null).level, 'good', '-50 % sans historique');
+  assert.equal(v(45, null).level, 'wait');
+  assert.equal(verdict({ offers: [off('Steam', 28)], normal: 60, low: { price: 8, at: now - 900 * 86400e3 } }, now).level, 'good', 'un vieux record ne bloque pas tout');
+  assert.equal(v(null, 30).level, 'none');
+  assert.equal(v(null, null, { released: now + 86400e3 }).level, 'soon');
+  assert.equal(v(30, 30, { owned: true }).level, 'owned');
+
+  const key = verdict({ offers: [off('Steam', 40), off('Eneba', 25, 'key')], normal: 60, low: { price: 30, at, approx: true } }, now);
+  assert.deepEqual([key.level, key.keySaving], ['wait', 38]);
+  assert.match(sayVerdict(key).text, /Déjà vu à ≈ 30,00\s€ en .*En clé : 25,00\s€ \(−38 %\)/);
+  assert.equal(sayVerdict(v(30, 30)).title, 'C’est le moment');
+  assert.match(sayVerdict(v(30, null)).text, /sans savoir/);
+});
+
+test('Plus bas historique et offres CheapShark ramenés au prix en euros', () => {
+  const info = { info: { steamAppID: '10' }, cheapestPriceEver: { price: '15.00', date: 1700000000 }, deals: [{ storeID: '1', price: '30', retailPrice: '60', dealID: 'a' }, { storeID: '25', price: '20', retailPrice: '60', dealID: 'b' }, { storeID: '999', price: '1', retailPrice: '60', dealID: 'c' }] };
+  assert.deepEqual(lowInEuros(info, 50, 0.9), { price: 12.5, at: 1700000000000, approx: true });
+  assert.equal(lowInEuros(info, null, 0.9).price, 13.5, 'sans prix normal : au taux de change');
+  assert.equal(lowInEuros({}, 50, 0.9), null);
+  const list = cheapsharkOffers(info, 50, 0.9);
+  assert.deepEqual(list.map((o) => [o.store, o.platform, o.price, o.approx]), [['Epic Games Store', 'Epic Games', 16.67, true]]);
+});
+
+test('Fiche prix : bundles, annonces Dealabs, jeu possédé', () => {
+  const bundle = (title, price, appids, end = null) => ({ section: 'bundle', title, price, url: 'https://b.test', merchant: 'Humble Bundle', end, bundle: { appids, games: appids.length } });
+  const deals = [
+    bundle('Cher', 20, ['10', '11']), bundle('Pas cher', 9, ['10']), bundle('Fini', 1, ['10'], now - 1), bundle('Autre', 2, ['99']),
+    { source: 'dealabs', section: 'pc', channel: 'keyshop', title: 'Hades II sur PC (Steam)', price: 11, merchant: 'Loaded', url: 'https://d.test', temperature: 400 },
+    { source: 'dealabs', section: 'pc', channel: 'official', title: 'Hades sur PC', price: 5, merchant: 'Epic', url: 'https://d.test' },
+  ];
+  assert.deepEqual(bundlesWith({ appid: '10' }, deals.filter((d) => d.bundle), now).map((b) => b.title), ['Pas cher', 'Cher']);
+  assert.deepEqual(dealsAbout('Hades II', deals).map((o) => o.store), ['Loaded'], 'pas Hades 1');
+  const sheet = { key: 'steam:10', appid: '10', platform: 'pc', title: 'Hades II', offers: [off('Steam', 17)], normal: 29, low: null, errors: [], at: now };
+  const full = dress(sheet, { deals, settings: { keyshops: true }, owned: makeOwnedIndex({ appids: ['10'] }) }, now);
+  assert.equal(full.verdict.level, 'owned');
+  assert.equal(full.bundles.length, 2);
+  assert.ok(full.offers.some((o) => o.store === 'Loaded' && o.kind === 'key'));
+  assert.ok(!dress(sheet, { deals, settings: { keyshops: false } }, now).offers.some((o) => o.kind === 'key'), 'sites de clés refusés');
+  assert.equal(sheet.offers.length, 1, 'la fiche gardée reste intacte');
+});
+
+test('Alerte d’un jeu suivi : une fois par baisse, puis réarmée quand le prix remonte', () => {
+  const sheet = (price, key, low = 20) => ({ verdict: verdict({ offers: [off('Steam', price), ...(key ? [off('Eneba', key, 'key')] : [])], normal: 60, low: { price: low, at: now } }, now) });
+  const f = { target: 25, keys: false, alerted: null };
+  const step = (s) => { const r = checkTarget(f, s); f.alerted = r.alerted; return r.hit; };
+  assert.equal(step(sheet(30)), false);
+  assert.equal(step(sheet(30, 10)), false, 'clé ignorée si non demandée');
+  assert.equal(step(sheet(25)), true);
+  assert.equal(step(sheet(25)), false, 'pas de répétition');
+  assert.equal(step(sheet(22)), true, 'encore plus bas');
+  assert.equal(step(sheet(60)), false);
+  assert.equal(step(sheet(24)), true, 'nouvelle promo');
+  assert.equal(checkTarget({ target: 25, keys: true, alerted: null }, sheet(30, 10)).offer.store, 'Eneba');
+  assert.equal(checkTarget({ target: null, keys: false, alerted: null }, sheet(20)).hit, true, 'au bon moment');
+  assert.equal(checkTarget({ target: null, keys: false, alerted: null }, sheet(40)).hit, false);
+  assert.equal(checkTarget({ target: 0, keys: false, alerted: null }, { verdict: { best: null, key: null, level: 'none' } }).hit, false);
+});
+
+test('Mes jeux : ceux à acheter d’abord', () => {
+  const sheet = (key, price, low) => ({ key, appid: key.slice(6), platform: 'pc', title: key, offers: [off('Steam', price)], normal: 60, low: { price: low, at: now }, errors: [], at: now });
+  const f = (key, target = null) => ({ key, title: key, target, keys: false });
+  const list = shelfList({ follows: { 'steam:1': f('steam:1'), 'steam:2': f('steam:2', 50), 'steam:3': f('steam:3'), 'steam:4': f('steam:4') }, sheets: { 'steam:1': sheet('steam:1', 60, 20), 'steam:2': sheet('steam:2', 45, 20), 'steam:3': sheet('steam:3', 20, 20) } }, { settings: {} }, now);
+  assert.deepEqual(list.map((x) => [x.key, x.reached]), [['steam:3', true], ['steam:2', true], ['steam:1', false], ['steam:4', false]]);
+  assert.equal(list[3].sheet, null, 'prix pas encore lu');
+});
+
+test('Recherche : Steam et Switch, sans DLC, sans hors-sujet, une panne n’arrête pas l’autre', async () => {
+  const steam = [['storesearch', { items: [{ type: 'app', id: 10, name: 'Zelda-like' }, { type: 'app', id: 11, name: 'DLC' }, { type: 'app', id: 12, name: 'Adulte' }, { type: 'bundle', id: 5 }] }],
+    ['GetItems', { response: { store_items: [{ appid: 10, success: 1, type: 0, name: 'Zelda-like™', best_purchase_option: { final_price_in_cents: '999', original_price_in_cents: '1999', discount_pct: 50 } }, { appid: 11, success: 1, type: 4, name: 'DLC' }, { appid: 12, success: 1, type: 0, name: 'Adulte', content_descriptorids: [3] }] } }]];
+  const doc = (title, nsuid) => ({ title, nsuid_txt: [nsuid], price_regular_f: 69.99, playable_on_txt: ['HAC'], url: '/fr/x' });
+  const eshop = ['nintendo-europe', { response: { docs: [doc('The Legend of Zelda: Breath of the Wild', '70010000000023'), doc('They Breathe', '70010000000099')] } }];
+  const settings = { pc: true, switch: true, excludedGenres: ['adult'] };
+  const { res } = await withFetch([...steam, eshop], () => searchGames('zelda', settings));
+  assert.deepEqual(res.map((g) => [g.key, g.title]), [['steam:10', 'Zelda-like'], ['eshop:70010000000023', 'The Legend of Zelda: Breath of the Wild']]);
+  assert.equal((await withFetch([eshop], () => searchGames('zelda', settings))).res.length, 1, 'Steam en panne');
+  await assert.rejects(withFetch([], () => searchGames('zelda', { pc: true })));
+  assert.deepEqual((await withFetch([], () => searchGames(' z ', settings))).res, []);
+});
+
+test('Fiche d’un jeu : titre cherché si NEXARDA ne connaît pas la page Steam ; site en panne signalé', async () => {
+  {
+    const item = ['GetItems', { response: { store_items: [{ appid: 1174180, success: 1, type: 0, name: 'Red Dead Redemption 2', best_purchase_option: { final_price_in_cents: '1499', original_price_in_cents: '5999', discount_pct: 75 } }] } }];
+    const routes = [item, ['/find', { success: false, code: 'game_not_found' }], ['v3/search', { success: true, results: { items: [{ game_info: { id: 7, name: 'Red Dead Redemption' } }, { game_info: { id: 147, name: 'Red Dead Redemption 2' } }] } }],
+      ['id=147', nx(nxOffer('Gamivo', 11.5, { platform: 'Rockstar Games Launcher' }))]];
+    const { res } = await withFetch(routes, () => loadGame('steam:1174180'));
+    assert.deepEqual(res.offers.map((o) => `${o.store} ${o.price}`), ['Gamivo 11.5', 'Steam 14.99']);
+    assert.deepEqual(res.errors, ['CheapShark']);
+    const cs = [['/deals', [{ gameID: '5' }]], ['id=5', { info: { steamAppID: '1174180' }, cheapestPriceEver: { price: '12', date: 1700000000 }, deals: [{ storeID: '25', price: '15', retailPrice: '60', dealID: 'z' }] }]];
+    const ok = await withFetch([...cs, ...routes], () => loadGame('steam:1174180'));
+    assert.deepEqual([ok.res.low.price, ok.res.csId, ok.res.errors], [12, '5', []]);
+    assert.ok(ok.res.offers.some((o) => o.store === 'Epic Games Store' && o.price === 15));
+    const again = await withFetch([...cs, ...routes], () => loadGame('steam:1174180', { known: ok.res }));
+    assert.equal(again.calls.filter((c) => /cheapshark/.test(c.url)).length, 1, 'numéro déjà connu : une requête de moins');
+    assert.equal(res.normal, 59.99);
+    assert.throws(() => loadGame('steam:x'), /inconnu/);
+    await assert.rejects(withFetch([['GetItems', { response: { store_items: [] } }]], () => loadGame('steam:1')), /introuvable/);
+  }
+});
+
+test('File d’attente d’un site : l’écran passe devant, et on s’arrête dès que le site refuse', async () => {
+  const lane = makeLane(0);
+  const { calls } = await withFetch([['ok', { ok: true }]], () => Promise.all([lane.json('https://ok/1'), lane.json('https://ok/2'), lane.json('https://ok/3', { urgent: true })]));
+  assert.deepEqual(calls.map((c) => c.url.at(-1)), ['1', '3', '2']);
+  const real = globalThis.fetch;
+  let n = 0;
+  globalThis.fetch = async () => { n += 1; return new Response('', { status: 429 }); };
+  try {
+    const results = await Promise.allSettled([lane.json('https://x/1'), lane.json('https://x/2')]);
+    assert.ok(results.every((r) => r.status === 'rejected'));
+    await assert.rejects(lane.json('https://x/3', { urgent: true }), /occupé/);
+    assert.equal(n, 1, 'plus aucun appel après le refus');
+  } finally {
+    globalThis.fetch = real;
+  }
+});
+
+test('Goûts : l’ordre du fil suit tes jeux, sans rien masquer', () => {
+  const g = (...tags) => ({ tags });
+  const all = [...Array.from({ length: 20 }, () => g(19, 122, 3)), ...Array.from({ length: 20 }, () => g(19, 699, 4))];
+  const taste = buildTaste(Array.from({ length: 15 }, () => g(19, 122, 3)), all);
+  assert.ok(affinity([19, 122, 3], taste) > 0.2 && affinity([19, 699, 4], taste) < -0.2);
+  assert.ok(Math.abs(taste.tags[19] || 0) < 0.15, '« Action » est partout : ne dit rien');
+  assert.equal(buildTaste([g(1, 2, 3)], all), null, 'trop peu de jeux');
+  assert.equal(affinity([19, 122, 3], null), null);
+  const info = (tags) => ({ v: 3, game: true, rating: 90, reviews: 20000, released: YEARS(1), normal: 40, tags });
+  const deals = () => [pcDeal({ id: 'course', steamAppID: '1' }), pcDeal({ id: 'rpg', steamAppID: '2' })];
+  const ctx = ctxOf('balanced', { appInfo: { 1: info([19, 699, 4]), 2: info([19, 122, 3]) } });
+  assert.deepEqual(selectDeals(deals(), { ...ctx, taste }).map((d) => d.id), ['rpg', 'course']);
+  assert.equal(selectDeals(deals(), { ...ctx, taste }).length, 2);
 });
